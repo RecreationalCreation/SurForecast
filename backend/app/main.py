@@ -16,8 +16,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Chat mock models / endpoint (existing)
 class ChatAskRequest(BaseModel):
-    text: str = Field(..., description="Pergunta do usuário (somente sobre surf)")
+    text: str = Field(..., description="User question (surf-only)")
     lat: Optional[float] = None
     lon: Optional[float] = None
     date: Optional[str] = Field(None, description="YYYY-MM-DD")
@@ -36,22 +37,18 @@ def health():
 
 @app.post("/api/chat/ask", response_model=ChatAskResponse)
 async def chat_ask(body: ChatAskRequest):
-    """
-    MVP MOCK: responde com texto estático.
-    Próximos passos:
-    - extrair local/data
-    - calcular orientação (OSM/Overpass)
-    - consultar Stormglass
-    - montar resposta com pontuação
-    """
     if not body.text or len(body.text.strip()) == 0:
-        raise HTTPException(status_code=400, detail="Texto da pergunta é obrigatório.")
-
+        raise HTTPException(status_code=400, detail="Question text is required.")
+    # Mock response — will be replaced later by real orchestration
     return ChatAskResponse(
-        answer="Exemplo de resposta. Em breve, usaremos orientação real da praia e previsão para responder com precisão.",
+        answer="Example response. Soon this will use beach orientation and real forecast data.",
         used_location=({"lat": body.lat, "lon": body.lon} if body.lat and body.lon else None),
         used_date=body.date,
         orientation=None,
         best_windows=[],
         debug={"note": "mock response"},
     )
+
+# include the beach router (add this at bottom to avoid circular imports)
+from app.api import beach as beach_router  # local import to avoid startup ordering issues
+app.include_router(beach_router.router)
