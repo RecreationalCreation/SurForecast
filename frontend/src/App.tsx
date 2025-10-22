@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 
+// @ts-ignore: import.meta.env not typed in this environment
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
 
 type ChatMessage = { role: 'user' | 'assistant', content: string }
