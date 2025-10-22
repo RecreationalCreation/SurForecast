@@ -1,6 +1,7 @@
 import pytest
 import httpx
 
+# Shared small helper for test responses so we don't repeat code across test modules.
 class MockResponse:
     def __init__(self, data):
         self._data = data
@@ -9,23 +10,33 @@ class MockResponse:
         return self._data
 
     def raise_for_status(self):
-        # behave as requests.Response.raise_for_status (no-op for 2xx)
+        # mimic requests/HTTPX behavior: no-op for successful responses
         return None
 
+# Minimal canned geometries used by many tests
+def _coastline_geom():
+    return {
+        "elements": [
+            {
+                "type": "way",
+                "geometry": [
+                    {"lat": 33.999, "lon": -118.001},
+                    {"lat": 34.001, "lon": -117.999},
+                ],
+            }
+        ]
+    }
+
+def _empty_elems():
+    return {"elements": []}
+
+# Default post() factory used by the autouse fixture. Deterministic: first coastline, then alternating water responses.
 def _default_post_factory():
-    """
-    Returns a post(...) function that simulates Overpass API responses:
-    - First call with natural=coastline -> returns a simple coastline geometry (two points).
-    - Next two calls (water checks) alternate: first water call returns non-empty -> True,
-      second returns empty -> False. This yields w1=True, w2=False for orientation logic.
-    - Any other queries return empty elements.
-    """
     state = {"n": 0}
 
     def post(*args, **kwargs):
         state["n"] += 1
-        data = kwargs.get("data") or (args[1] if len(args) > 1 else {})
-        # data may be dict {'data': q} or raw string
+        data = kwargs.get("data") or (args[1] if len(args) > 1 else "")
         q = ""
         if isinstance(data, dict):
             q = data.get("data", "")
@@ -34,20 +45,9 @@ def _default_post_factory():
 
         # coastline query
         if "natural=coastline" in q:
-            # simple straight coastline geometry (lon,lat pairs)
-            return MockResponse({
-                "elements": [
-                    {
-                        "type": "way",
-                        "geometry": [
-                            {"lat": 33.999, "lon": -118.001},
-                            {"lat": 34.001, "lon": -117.999}
-                        ]
-                    }
-                ]
-            })
+            return MockResponse(_coastline_geom())
 
-        # water queries: alternate returning a non-empty result and empty result
+        # water-like queries: alternate non-empty / empty -> exercises asymmetric water detection
         if "natural=water" in q or "way[water]" in q or "waterway" in q or "way[waterway]" in q:
             if state["n"] % 2 == 0:
                 return MockResponse({"elements": [{"type": "way", "id": 1}]})
@@ -59,11 +59,40 @@ def _default_post_factory():
 
     return post
 
+# Reusable factories exposed to tests for custom scenarios
+def make_post_both_water():
+    def post(*args, **kwargs):
+        data = kwargs.get("data") or (args[1] if len(args) > 1 else "")
+        q = ""
+        if isinstance(data, dict):
+            q = data.get("data", "")
+        elif isinstance(data, str):
+            q = data
+
+        if "natural=coastline" in q:
+            return MockResponse(_coastline_geom())
+        if "natural=water" in q or "way[water]" in q or "waterway" in q:
+            # always return non-empty -> both sides are water
+            return MockResponse({"elements": [{"type": "way", "id": 1}]})
+        return MockResponse({"elements": []})
+    return post
+
+def make_post_no_coastline():
+    def post(*args, **kwargs):
+        return MockResponse(_empty_elems())
+    return post
+
+def make_post_raise():
+    def post(*args, **kwargs):
+        raise httpx.RequestError("simulated network error")
+    return post
+
 @pytest.fixture(autouse=True)
 def patch_httpx_post(monkeypatch):
     """
-    Autouse fixture that patches httpx.post to our deterministic mock for tests.
-    Individual tests may override monkeypatch if they need different behavior.
+    Install a sensible default mock for httpx.post for all tests.
+    Individual tests can override monkeypatch.setattr(httpx, 'post', make_...)
+    to simulate other behaviors.
     """
     monkeypatch.setattr(httpx, "post", _default_post_factory())
     yield
