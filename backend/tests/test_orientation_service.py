@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from shapely.geometry import LineString
+from shapely.geometry import LineString # type: ignore
 
 from app.services import orientation as o
 from app.services.orientation import resolve_beach_orientation
