@@ -7,10 +7,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
-
+# Copy pyproject first for better layer caching
+COPY pyproject.toml /app/pyproject.toml
 COPY app /app/app
+
+# Create a venv, upgrade pip, install build tools and then install the package inside the venv
+RUN python -m venv /opt/venv && \
+    /opt/venv/bin/pip install --upgrade pip && \
+    /opt/venv/bin/pip install --no-cache-dir build wheel && \
+    /opt/venv/bin/pip install --no-cache-dir . && \
+    rm -rf /root/.cache/pip
+
+# Ensure runtime PATH uses the venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 EXPOSE 8000
 

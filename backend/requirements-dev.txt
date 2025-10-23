@@ -1,6 +1,0 @@
-pytest==8.3.3
-# optional extras:
-# pytest-cov==5.0.0
-# pytest-xdist==3.6.1
-# respx==0.21.1        # if you later mock httpx with respx
-# pytest-httpx==0.30.0 # if you later switch to pytest-httpx
