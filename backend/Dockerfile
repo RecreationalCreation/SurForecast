@@ -7,10 +7,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
-
+# Copy pyproject first for better layer caching
+COPY pyproject.toml /app/pyproject.toml
 COPY app /app/app
+
+# Install uv (Astral) and build tools, then install the package with uv pip.
+RUN pip install --no-cache-dir uv build wheel && \
+    uv pip install --no-cache-dir .
 
 EXPOSE 8000
 
