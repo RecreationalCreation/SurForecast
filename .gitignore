@@ -12,3 +12,6 @@ __pycache__/
 
 # VSCode
 .vscode/
+
+# Backend egg-info
+/backend/*.egg-info
