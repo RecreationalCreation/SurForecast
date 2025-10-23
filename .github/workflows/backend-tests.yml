@@ -13,6 +13,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # safe defaults so CI doesn't accidentally call real upstream APIs during tests
+      STORMGLASS_API_KEY: ""
+      OVERPASS_URL: "https://overpass-api.de/api/interpreter"
     strategy:
       matrix:
         python-version: ['3.11']
@@ -33,6 +37,7 @@ jobs:
           # Install package and dev extras from pyproject.toml
           pip install ".[dev]"
 
-      - name: Run tests
+      - name: Run backend tests
         working-directory: backend
-        run: pytest -q
+        run: |
+          pytest -q

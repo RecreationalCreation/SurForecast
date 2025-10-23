@@ -3,10 +3,13 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from app.api import forecast as forecast_router
 
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
 app = FastAPI(title="SurfForecast API", version="0.1.0")
+
+app.include_router(forecast_router.router)
 
 app.add_middleware(
     CORSMiddleware,
