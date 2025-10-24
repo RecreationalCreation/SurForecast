@@ -5,14 +5,25 @@ from pydantic import BaseModel, Field
 
 
 class ForecastPoint(BaseModel):
+    """
+    Represents a forecast point with numerical data and descriptive categories.
+    """
     time: datetime
+    
+    # Original numerical data
     swellHeight: Optional[float] = None
     swellPeriod: Optional[float] = None
     swellDirection: Optional[float] = None
     windSpeed: Optional[float] = None
     windDirection: Optional[float] = None
-    score: Optional[int] = None
-    score_breakdown: Optional[Dict[str, Any]] = None
+    
+    # Descriptive categories
+    swellHeightCategory: Optional[str] = None
+    swellPeriodCategory: Optional[str] = None
+    windSpeedCategory: Optional[str] = None
+    
+    # Angular information (relationship to beach)
+    angles: Optional[Dict[str, Any]] = None
 
 
 class ForecastRequest(BaseModel):
@@ -29,5 +40,5 @@ class ForecastResponse(BaseModel):
     lat: float
     lon: float
     points: List[ForecastPoint]
-    best_windows: List[Dict[str, Any]] = []
+    metadata: Optional[Dict[str, Any]] = None
     debug: Optional[Dict[str, Any]] = None

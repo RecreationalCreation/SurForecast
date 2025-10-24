@@ -1,8 +1,9 @@
 """
-Forecast service: async fetch, normalization, deterministic scoring,
-and "best windows" extraction. Uses a tiny in-process TTL cache for the raw HTTP responses.
+Forecast service: async fetch, normalization, and neutral categorization.
+Uses a tiny in-process TTL cache for the raw HTTP responses.
 
-Reads defaults from app.config.get_settings() so scoring weights and TTL are configurable.
+This service provides neutral, descriptive data without subjective judgments about 
+wave quality. It categorizes conditions objectively for later interpretation by LLMs or other modules.
 """
 from __future__ import annotations
 import asyncio
@@ -11,7 +12,6 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
 
 import httpx
-from pydantic import BaseModel
 
 from app.config import get_settings
 from app.schemas.forecastSchema import ForecastPoint
@@ -21,14 +21,13 @@ logger = logging.getLogger(__name__)
 
 class ForecastService:
     """
-    Encapsulates Stormglass API interaction, data normalization, scoring, and window detection.
+    Encapsulates Stormglass API interaction, data normalization, and neutral categorization.
     
     Usage:
         svc = ForecastService()
         raw = await svc.fetch_raw(lat, lon, start, end)
         points = svc.normalize(raw)
-        points = [svc.score_point(p, beach_azimuth) for p in points]
-        windows = svc.compute_best_windows(points)
+        points = [svc.categorize_conditions(p, beach_azimuth) for p in points]
     """
     
     def __init__(self):
@@ -36,12 +35,10 @@ class ForecastService:
         self.stormglass_url = settings.stormglass_url
         self.stormglass_key = settings.stormglass_key
         self.raw_cache_ttl = settings.raw_cache_ttl
-        self.score_weight_height = settings.score_weight_height
-        self.score_weight_period = settings.score_weight_period
-        self.score_weight_wind = settings.score_weight_wind
-        self.score_weight_dir = settings.score_weight_dir
-        self.best_min_score = settings.best_min_score
-        self.best_min_hours = settings.best_min_hours
+        
+        # Store settings reference for categorization
+        self.settings = settings
+        
         # Lightweight in-memory TTL cache for raw responses
         self._raw_cache: Dict[str, Tuple[datetime, Dict[str, Any]]] = {}
         self._cache_lock = asyncio.Lock()
@@ -153,106 +150,131 @@ class ForecastService:
         """Return minimal absolute angle difference in degrees (0..180)."""
         return abs((a - b + 180) % 360 - 180)
 
-    def score_point(
+    def categorize_swell_height(self, height: Optional[float]) -> Optional[str]:
+        """
+        Categorize swell height into objective ranges using config thresholds.
+        """
+        if height is None:
+            return None
+        
+        labels = self.settings.swell_height_label_list
+        
+        if height <= self.settings.swell_height_very_small_max:
+            return labels[0]  # "very small"
+        elif height <= self.settings.swell_height_small_max:
+            return labels[1]  # "small"
+        elif height <= self.settings.swell_height_medium_max:
+            return labels[2]  # "medium"
+        elif height <= self.settings.swell_height_large_max:
+            return labels[3]  # "large"
+        else:
+            return labels[4]  # "very large"
+
+    def categorize_swell_period(self, period: Optional[float]) -> Optional[str]:
+        """
+        Categorize swell period into objective ranges using config thresholds.
+        """
+        if period is None:
+            return None
+        
+        labels = self.settings.swell_period_label_list
+        
+        if period <= self.settings.swell_period_short_max:
+            return labels[0]  # "short"
+        elif period <= self.settings.swell_period_medium_max:
+            return labels[1]  # "medium"
+        else:
+            return labels[2]  # "long"
+
+    def categorize_wind_speed(self, wind_speed: Optional[float]) -> Optional[str]:
+        """
+        Categorize wind speed into objective ranges using config thresholds.
+        """
+        if wind_speed is None:
+            return None
+        
+        labels = self.settings.wind_speed_label_list
+        
+        if wind_speed <= self.settings.wind_speed_weak_max:
+            return labels[0]  # "weak"
+        elif wind_speed <= self.settings.wind_speed_moderate_max:
+            return labels[1]  # "moderate"
+        else:
+            return labels[2]  # "strong"
+
+    def calculate_angles(
+        self, 
+        swell_direction: Optional[float], 
+        wind_direction: Optional[float], 
+        beach_facing_azimuth: Optional[float]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Calculate angular relationships between swell/wind and beach orientation using config thresholds.
+        """
+        if beach_facing_azimuth is None:
+            return None
+
+        angles = {}
+
+        # Swell to beach relationship
+        if swell_direction is not None:
+            swell_to_beach = self._angle_diff(swell_direction, beach_facing_azimuth)
+            angles["swell_to_beach"] = round(swell_to_beach, 1)
+            
+            # Classify swell alignment using config thresholds
+            swell_labels = self.settings.swell_alignment_label_list
+            
+            if swell_to_beach <= self.settings.swell_frontal_max:
+                swell_alignment = swell_labels[0]  # "frontal"
+            elif swell_to_beach <= self.settings.swell_diagonal_max:
+                swell_alignment = swell_labels[1]  # "diagonal"
+            elif swell_to_beach <= self.settings.swell_lateral_max:
+                swell_alignment = swell_labels[2]  # "lateral"
+            else:
+                swell_alignment = swell_labels[3]  # "offshore"
+            
+            angles["swell_alignment"] = swell_alignment
+
+        # Wind to beach relationship
+        if wind_direction is not None:
+            wind_to_beach = self._angle_diff(wind_direction, beach_facing_azimuth)
+            angles["wind_to_beach"] = round(wind_to_beach, 1)
+            
+            # Classify wind alignment using config thresholds
+            wind_labels = self.settings.wind_alignment_label_list
+            
+            if wind_to_beach <= self.settings.wind_onshore_max:
+                wind_alignment = wind_labels[0]  # "onshore"
+            elif wind_to_beach <= self.settings.wind_side_onshore_max:
+                wind_alignment = wind_labels[1]  # "side-onshore"
+            elif wind_to_beach <= self.settings.wind_side_offshore_max:
+                wind_alignment = wind_labels[2]  # "side-offshore"
+            else:
+                wind_alignment = wind_labels[3]  # "offshore"
+            
+            angles["wind_alignment"] = wind_alignment
+
+        return angles if angles else None
+
+    def categorize_conditions(
         self,
         fp: ForecastPoint,
-        beach_facing_azimuth: Optional[float],
-        weights: Optional[Dict[str, float]] = None,
+        beach_facing_azimuth: Optional[float] = None,
     ) -> ForecastPoint:
         """
-        Deterministic scoring. Uses instance defaults if weights is None.
+        Add objective categorization to a ForecastPoint without subjective scoring.
+        Uses configurable thresholds from settings.
         """
-        if weights is None:
-            weights = {
-                "height": self.score_weight_height,
-                "period": self.score_weight_period,
-                "wind": self.score_weight_wind,
-                "dir": self.score_weight_dir,
-            }
-
-        h = fp.swellHeight or 0.0
-        p = fp.swellPeriod or 0.0
-        ws = fp.windSpeed or 0.0
-        sd = fp.swellDirection
-        az = beach_facing_azimuth
-
-        # height normalization: 0..3m mapped to 0..1
-        height_norm = max(0.0, min(1.0, h / 3.0))
-
-        # period normalization: 5..20s -> 0..1
-        period_norm = 0.0
-        if p > 5.0:
-            period_norm = max(0.0, min(1.0, (p - 5.0) / 15.0))
-
-        # wind normalization (0..15 m/s)
-        wind_norm = max(0.0, min(1.0, ws / 15.0))
-
-        # direction fit (0..1 where 0 => onshore (bad), 1 => side/offshore (good))
-        dir_score = 0.5
-        if sd is not None and az is not None:
-            diff = self._angle_diff(sd, az)
-            dir_score = max(0.0, min(1.0, diff / 90.0))
-            if dir_score > 1.0:
-                dir_score = 1.0
-
-        comp_height = weights["height"] * height_norm
-        comp_period = weights["period"] * period_norm
-        comp_dir = weights["dir"] * dir_score
-        comp_wind = -weights["wind"] * wind_norm
-
-        raw_score = comp_height + comp_period + comp_dir + comp_wind
-        raw_score = max(0.0, min(1.0, raw_score))
-        final = int(round(raw_score * 100))
-
-        fp.score = final
-        fp.score_breakdown = {
-            "height_norm": round(height_norm, 3),
-            "period_norm": round(period_norm, 3),
-            "dir_score": round(dir_score, 3),
-            "wind_norm": round(wind_norm, 3),
-            "weighted": {
-                "height": round(comp_height, 3),
-                "period": round(comp_period, 3),
-                "dir": round(comp_dir, 3),
-                "wind": round(comp_wind, 3),
-            },
-            "raw_score": round(raw_score, 3),
-        }
+        # Add semantic categories
+        fp.swellHeightCategory = self.categorize_swell_height(fp.swellHeight)
+        fp.swellPeriodCategory = self.categorize_swell_period(fp.swellPeriod)
+        fp.windSpeedCategory = self.categorize_wind_speed(fp.windSpeed)
+        
+        # Add angular relationships
+        fp.angles = self.calculate_angles(
+            fp.swellDirection, 
+            fp.windDirection, 
+            beach_facing_azimuth
+        )
+        
         return fp
-
-    def compute_best_windows(
-        self,
-        points: List[ForecastPoint],
-        min_score: Optional[int] = None,
-        min_hours: Optional[int] = None,
-    ) -> List[Dict[str, Any]]:
-        """
-        Find contiguous windows with score >= min_score and length >= min_hours.
-        If min_score/min_hours are None, use instance defaults.
-        """
-        if min_score is None:
-            min_score = self.best_min_score
-        if min_hours is None:
-            min_hours = self.best_min_hours
-
-        windows: List[List[ForecastPoint]] = []
-        current: List[ForecastPoint] = []
-        for p in points:
-            if p.score is not None and p.score >= min_score:
-                current.append(p)
-            else:
-                if len(current) >= min_hours:
-                    windows.append(current)
-                current = []
-        if len(current) >= min_hours:
-            windows.append(current)
-
-        out = []
-        for win in windows:
-            out.append({
-                "start": win[0].time,
-                "end": win[-1].time + timedelta(hours=1),
-                "avg_score": int(round(sum(p.score for p in win) / len(win))),
-                "hours": len(win),
-            })
-        return out

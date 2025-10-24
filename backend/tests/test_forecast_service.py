@@ -61,46 +61,155 @@ async def test_fetch_empty_data(monkeypatch, forecast_service):
     assert isinstance(points, list) and len(points) == 0
 
 
-def test_score_point_good_conditions(forecast_service):
-    """Test scoring with good surf conditions"""
+def test_categorize_swell_height(forecast_service):
+    """Test swell height categorization into objective ranges"""
+    assert forecast_service.categorize_swell_height(None) is None
+    assert forecast_service.categorize_swell_height(0.3) == "very small"
+    assert forecast_service.categorize_swell_height(0.8) == "small" 
+    assert forecast_service.categorize_swell_height(1.5) == "medium"
+    assert forecast_service.categorize_swell_height(3.0) == "large"
+    assert forecast_service.categorize_swell_height(4.5) == "very large"
+
+
+def test_categorize_swell_period(forecast_service):
+    """Test swell period categorization into objective ranges"""
+    assert forecast_service.categorize_swell_period(None) is None
+    assert forecast_service.categorize_swell_period(6.0) == "short"
+    assert forecast_service.categorize_swell_period(10.0) == "medium"
+    assert forecast_service.categorize_swell_period(15.0) == "long"
+
+
+def test_categorize_wind_speed(forecast_service):
+    """Test wind speed categorization into objective ranges"""
+    assert forecast_service.categorize_wind_speed(None) is None
+    assert forecast_service.categorize_wind_speed(2.0) == "weak"
+    assert forecast_service.categorize_wind_speed(5.0) == "moderate"
+    assert forecast_service.categorize_wind_speed(10.0) == "strong"
+
+
+def test_calculate_angles_with_beach_azimuth(forecast_service):
+    """Test angular calculations between swell/wind and beach orientation"""
+    # Beach facing 180° (south)
+    beach_azimuth = 180.0
+    
+    # Test swell from 165° (slightly from SE) - should be frontal
+    angles = forecast_service.calculate_angles(165.0, 90.0, beach_azimuth)
+    
+    assert angles is not None
+    assert "swell_to_beach" in angles
+    assert angles["swell_to_beach"] == 15.0
+    assert angles["swell_alignment"] == "frontal"
+    assert angles["wind_to_beach"] == 90.0
+    assert angles["wind_alignment"] == "side-offshore"
+
+
+def test_calculate_angles_no_beach_azimuth(forecast_service):
+    """Test angular calculations when beach azimuth is unknown"""
+    angles = forecast_service.calculate_angles(180.0, 90.0, None)
+    assert angles is None
+
+
+def test_calculate_angles_swell_alignments(forecast_service):
+    """Test different swell alignment classifications"""
+    beach_azimuth = 180.0
+    
+    # Frontal (15° difference)
+    angles = forecast_service.calculate_angles(165.0, None, beach_azimuth)
+    assert angles["swell_alignment"] == "frontal"
+    
+    # Diagonal (45° difference)  
+    angles = forecast_service.calculate_angles(135.0, None, beach_azimuth)
+    assert angles["swell_alignment"] == "diagonal"
+    
+    # Lateral (90° difference)
+    angles = forecast_service.calculate_angles(90.0, None, beach_azimuth)
+    assert angles["swell_alignment"] == "lateral"
+    
+    # Offshore (150° difference)
+    angles = forecast_service.calculate_angles(30.0, None, beach_azimuth)
+    assert angles["swell_alignment"] == "offshore"
+
+
+def test_calculate_angles_wind_alignments(forecast_service):
+    """Test different wind alignment classifications"""
+    beach_azimuth = 180.0
+    
+    # Onshore (30° difference)
+    angles = forecast_service.calculate_angles(None, 150.0, beach_azimuth)
+    assert angles["wind_alignment"] == "onshore"
+    
+    # Side-onshore (70° difference)
+    angles = forecast_service.calculate_angles(None, 110.0, beach_azimuth)
+    assert angles["wind_alignment"] == "side-onshore"
+    
+    # Side-offshore (110° difference)
+    angles = forecast_service.calculate_angles(None, 70.0, beach_azimuth)
+    assert angles["wind_alignment"] == "side-offshore"
+    
+    # Offshore (180° difference)
+    angles = forecast_service.calculate_angles(None, 0.0, beach_azimuth)
+    assert angles["wind_alignment"] == "offshore"
+
+
+def test_categorize_conditions_complete(forecast_service):
+    """Test complete condition categorization with all parameters"""
     p = ForecastPoint(
         time=datetime.now(timezone.utc),
-        swellHeight=2.5,
-        swellPeriod=14.0,
+        swellHeight=2.0,
+        swellPeriod=12.0,
         swellDirection=200.0,
-        windSpeed=1.0,
+        windSpeed=4.0,
+        windDirection=120.0,
     )
-    scored = forecast_service.score_point(p, beach_facing_azimuth=20.0)
-    assert scored.score is not None
-    assert 0 <= scored.score <= 100
-    assert scored.score_breakdown is not None
+    
+    beach_azimuth = 225.0
+    categorized = forecast_service.categorize_conditions(p, beach_azimuth)
+    
+    assert categorized.swellHeightCategory == "medium"
+    assert categorized.swellPeriodCategory == "long"
+    assert categorized.windSpeedCategory == "moderate"
+    assert categorized.angles is not None
+    assert "swell_to_beach" in categorized.angles
+    assert "wind_to_beach" in categorized.angles
 
 
-def test_score_point_bad_conditions(forecast_service):
-    """Test scoring with poor surf conditions"""
+def test_categorize_conditions_partial_data(forecast_service):
+    """Test categorization with missing data"""
     p = ForecastPoint(
         time=datetime.now(timezone.utc),
-        swellHeight=0.1,
-        swellPeriod=4.0,
-        swellDirection=0.0,
-        windSpeed=12.0,
+        swellHeight=1.0,
+        swellPeriod=None,  # Missing period
+        swellDirection=None,  # Missing direction
+        windSpeed=6.0,
+        windDirection=90.0,
     )
-    s = forecast_service.score_point(p, beach_facing_azimuth=0.0)
-    assert s.score is not None
-    assert s.score <= 40
+    
+    categorized = forecast_service.categorize_conditions(p, 180.0)
+    
+    assert categorized.swellHeightCategory == "small"
+    assert categorized.swellPeriodCategory is None
+    assert categorized.windSpeedCategory == "moderate"
+    # Should still have wind angles even without swell direction
+    assert categorized.angles is not None
+    assert "wind_to_beach" in categorized.angles
+    assert "swell_to_beach" not in categorized.angles
 
 
-def test_score_point_no_azimuth(forecast_service):
-    """Test scoring when beach azimuth is unknown"""
+def test_categorize_conditions_no_beach_azimuth(forecast_service):
+    """Test categorization without beach azimuth"""
     p = ForecastPoint(
         time=datetime.now(timezone.utc),
         swellHeight=1.5,
-        swellPeriod=10.0,
-        windSpeed=5.0,
+        swellPeriod=8.0,
+        windSpeed=3.0,
     )
-    s = forecast_service.score_point(p, beach_facing_azimuth=None)
-    assert s.score is not None
-    assert 0 <= s.score <= 100
+    
+    categorized = forecast_service.categorize_conditions(p, None)
+    
+    assert categorized.swellHeightCategory == "medium"
+    assert categorized.swellPeriodCategory == "short"
+    assert categorized.windSpeedCategory == "weak"
+    assert categorized.angles is None
 
 
 def test_pick_source_value_numeric():
@@ -144,44 +253,29 @@ def test_angle_diff_symmetry():
     assert diff1 == pytest.approx(diff2)
 
 
-def test_compute_best_windows_multiple(forecast_service):
-    """Test finding multiple best windows"""
-    now = datetime.now(timezone.utc)
-    pts = []
-    for i, score in enumerate([70, 65, 30, 80, 75, 78]):
-        p = ForecastPoint(time=now + timedelta(hours=i))
-        p.score = score
-        pts.append(p)
-
-    windows = forecast_service.compute_best_windows(pts, min_score=60, min_hours=2)
-    assert len(windows) == 2
-    assert windows[0]["hours"] == 2
-    assert windows[1]["hours"] == 3
-
-
-def test_compute_best_windows_single(forecast_service):
-    """Test finding single best window"""
-    now = datetime.now(timezone.utc)
-    pts = []
-    for i, score in enumerate([70, 65, 30, 80, 75, 78]):
-        p = ForecastPoint(time=now + timedelta(hours=i))
-        p.score = score
-        pts.append(p)
-
-    windows = forecast_service.compute_best_windows(pts, min_score=80, min_hours=1)
-    assert len(windows) >= 1
-    assert any(w["avg_score"] >= 80 for w in windows)
-
-
-def test_compute_best_windows_none():
-    """Test when no windows meet criteria"""
-    svc = ForecastService()
-    now = datetime.now(timezone.utc)
-    pts = []
-    for i, score in enumerate([30, 25, 20, 15]):
-        p = ForecastPoint(time=now + timedelta(hours=i))
-        p.score = score
-        pts.append(p)
-
-    windows = svc.compute_best_windows(pts, min_score=60, min_hours=2)
-    assert len(windows) == 0
+def test_normalize_creates_forecast_points_without_categories(forecast_service):
+    """Test that normalize creates ForecastPoint objects without pre-filled categories"""
+    raw_data = {
+        "hours": [
+            {
+                "time": datetime.now(timezone.utc).isoformat(),
+                "swellHeight": {"noaa": 2.5},
+                "swellPeriod": {"noaa": 11.0},
+                "windSpeed": {"noaa": 6.0},
+            }
+        ]
+    }
+    
+    points = forecast_service.normalize(raw_data)
+    assert len(points) == 1
+    
+    point = points[0]
+    assert point.swellHeight == pytest.approx(2.5)
+    assert point.swellPeriod == pytest.approx(11.0)
+    assert point.windSpeed == pytest.approx(6.0)
+    
+    # Categories should be None initially (filled by categorize_conditions)
+    assert point.swellHeightCategory is None
+    assert point.swellPeriodCategory is None
+    assert point.windSpeedCategory is None
+    assert point.angles is None

@@ -19,25 +19,34 @@ _forecast_service = ForecastService()
 @router.post("/point", response_model=ForecastResponse)
 async def forecast_point(req: ForecastRequest):
     """
-    Fetch Stormglass, normalize, score and return hourly points with best windows.
+    Fetch Stormglass data, normalize, and categorize conditions objectively.
+    Returns neutral, descriptive data without subjective quality judgments.
     """
     try:
         start = req.start or datetime.now(timezone.utc)
         end = req.end or (start + timedelta(hours=48))
+        
+        # Fetch and normalize raw data
         raw = await _forecast_service.fetch_raw(req.lat, req.lon, start, end)
         points = _forecast_service.normalize(raw)
-        # score points
+        
+        # Add objective categorization
         for p in points:
-            _forecast_service.score_point(p, req.beach_facing_azimuth)
-        best = _forecast_service.compute_best_windows(points)  # uses settings defaults if not provided
-        out_points = [p for p in points]
+            _forecast_service.categorize_conditions(p, req.beach_facing_azimuth)
+        
+        # Prepare metadata
+        metadata = {}
+        if req.beach_facing_azimuth is not None:
+            metadata["beach_azimuth"] = req.beach_facing_azimuth
+        
         return ForecastResponse(
             lat=req.lat,
             lon=req.lon,
-            points=out_points,
-            best_windows=best,
+            points=points,
+            metadata=metadata,
             debug={"fetched_from_cache": None},
         )
+        
     except httpx.HTTPStatusError as e:
         logger.exception("Stormglass HTTP error: %s", e.response.status_code)
         if e.response.status_code == 403:
