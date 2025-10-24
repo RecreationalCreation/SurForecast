@@ -36,6 +36,8 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel build
           # Install package and dev extras from pyproject.toml
           pip install ".[dev]"
+          # Ensure pytest-asyncio is present (redundant but guards against extras not being picked up)
+          pip install --upgrade pytest-asyncio
 
       - name: Run backend tests
         working-directory: backend
