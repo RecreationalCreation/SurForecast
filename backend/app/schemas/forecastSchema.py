@@ -4,7 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class ForecastPointOut(BaseModel):
+class ForecastPoint(BaseModel):
     time: datetime
     swellHeight: Optional[float] = None
     swellPeriod: Optional[float] = None
@@ -28,6 +28,6 @@ class ForecastRequest(BaseModel):
 class ForecastResponse(BaseModel):
     lat: float
     lon: float
-    points: List[ForecastPointOut]
+    points: List[ForecastPoint]
     best_windows: List[Dict[str, Any]] = []
     debug: Optional[Dict[str, Any]] = None

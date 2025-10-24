@@ -3,13 +3,15 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from app.api import forecast as forecast_router
+from app.api import forecastApi as forecast_router
+from app.api import beachOrientationApi as beach_router
 
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
 app = FastAPI(title="SurfForecast API", version="0.1.0")
 
 app.include_router(forecast_router.router)
+app.include_router(beach_router.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -52,6 +54,3 @@ async def chat_ask(body: ChatAskRequest):
         debug={"note": "mock response"},
     )
 
-# include the beach router (add this at bottom to avoid circular imports)
-from app.api import beach as beach_router  # local import to avoid startup ordering issues
-app.include_router(beach_router.router)

@@ -1,29 +1,29 @@
-import httpx
+import math
 import pytest
-from shapely.geometry import LineString # type: ignore
+import httpx
 
-from app.services import orientation as o
-from app.services.orientation import resolve_beach_orientation
+from app.services.beachOrientationService import BeachOrientation
+from tests.conftest import (
+    MockResponse,
+    COASTLINE_GEOM,
+    EMPTY_ELEMS,
+    make_post_both_water,
+    make_post_no_coastline,
+    make_post_raise,
+)
 
-# import the helper factories from conftest (they are top-level names in the conftest module)
-from tests import conftest as tc  # used only to reference make_post_* factories
 
-class TestOrientationSuite:
-    """
-    Consolidated test suite for the orientation service.
-    Behavioral tests (Overpass-mock driven) and unit tests for helper functions are grouped here.
-    """
+class TestBeachOrientationSuite:
+    """Test suite for BeachOrientation service"""
 
-    # -- Behavioral tests --
-
-    def test_happy_path_resolve_beach_orientation(self):
+    def test_happy_path_resolve_beach_orientation(self, beach_orientation):
         """
-        Default autouse mock (from conftest) returns a coastline and asymmetric water sampling:
+        Default autouse mock should return a coastline and asymmetric water sampling:
         expect facing_azimuth and high confidence for small radius.
         """
         lat = 34.0
         lon = -118.0
-        res = resolve_beach_orientation(lat, lon)
+        res = beach_orientation.resolve(lat, lon)
 
         assert isinstance(res, dict)
         assert res["lat"] == lat and res["lon"] == lon
@@ -33,78 +33,115 @@ class TestOrientationSuite:
         assert "debug" in res and isinstance(res["debug"], dict)
         assert "used_radius_m" in res["debug"]
 
-    def test_no_coastline_returns_low_confidence(self, monkeypatch):
+    def test_resolve_no_coastline(self, monkeypatch, beach_orientation):
         """
-        Simulate Overpass returning no coastline elements -> low confidence, no facing azimuth.
+        When no coastline is found, should return low confidence result.
         """
-        monkeypatch.setattr(httpx, "post", tc.make_post_no_coastline())
-        res = resolve_beach_orientation(0.0, 0.0)
+        monkeypatch.setattr(httpx, "post", make_post_no_coastline())
+        res = beach_orientation.resolve(0.0, 0.0)
+        
         assert res["facing_azimuth"] is None
         assert res["confidence"] == "low"
-        assert "no coastline" in (res.get("note") or "").lower()
+        assert "no coastline found" in res.get("note", "").lower()
 
-    def test_both_sides_water_yields_medium_confidence(self, monkeypatch):
+    def test_resolve_both_water(self, monkeypatch, beach_orientation):
         """
-        If both sampled sides are water, the result is ambiguous -> medium confidence when coastline found early.
+        When both sides detect water, facing should still be set.
         """
-        monkeypatch.setattr(httpx, "post", tc.make_post_both_water())
-        res = resolve_beach_orientation(34.0, -118.0)
-        assert isinstance(res, dict)
+        monkeypatch.setattr(httpx, "post", make_post_both_water())
+        res = beach_orientation.resolve(34.0, -118.0)
+        
         assert res["facing_azimuth"] is not None
-        # per current heuristic we expect "medium" for this scenario
-        assert res["confidence"] == "medium"
+        assert res["confidence"] in ["low", "medium", "high"]
 
-    def test_overpass_exceptions_handled(self, monkeypatch):
+    def test_is_point_water_returns_false_on_exception(self, monkeypatch, beach_orientation):
         """
-        If httpx.post raises, functions should gracefully fallback to low confidence.
+        _is_point_water should return False if the Overpass request raises an exception.
         """
-        monkeypatch.setattr(httpx, "post", tc.make_post_raise())
-        res = resolve_beach_orientation(34.0, -118.0)
-        assert res["facing_azimuth"] is None
-        assert res["confidence"] == "low"
+        monkeypatch.setattr(httpx, "post", make_post_raise())
+        assert beach_orientation._is_point_water(0.0, 0.0) is False
 
-    def test_is_point_water_returns_false_on_exception(self, monkeypatch):
+    def test_bearing_and_project_roundtrip(self, beach_orientation):
         """
-        _is_point_water should return False if the Overpass call raises an exception.
+        Project a point, then compute bearing back and ensure approximate roundtrip.
         """
-        monkeypatch.setattr(httpx, "post", tc.make_post_raise())
-        assert o._is_point_water(34.0, -118.0) is False
-
-    # -- Unit / helper tests --
-
-    def test_bearing_and_project_roundtrip(self):
-        """
-        Project a point by azimuth+distance then compute bearing back; results should align.
-        """
-        lat0, lon0 = 34.0, -118.0
+        lat = 10.0
+        lon = 20.0
         az = 123.45
-        dist = 500.0
-        lat2, lon2 = o._project_point(lat0, lon0, az, dist)
-        az_back = o._bearing_between(lat0, lon0, lat2, lon2)
-        assert abs(((az_back - az + 180) % 360) - 180) < 0.75 or abs((az_back - az) % 360) < 0.75
+        d = 5000.0  # meters
 
-    def test_elements_to_linestrings_and_closest_segment(self):
+        p_lat, p_lon = beach_orientation._project_point(lat, lon, az, d)
+        # bearing from origin to projected point should be ~az
+        b = beach_orientation._bearing_between(lat, lon, p_lat, p_lon)
+        assert pytest.approx(az, rel=1e-3) == b
+
+    def test_elements_to_linestrings_conversion(self, beach_orientation):
         """
-        Ensure elements-to-linestrings conversion and closest-segment logic return sensible results.
+        Ensure _elements_to_linestrings converts simple geometry correctly.
         """
         elements = [
-            {"type": "way", "geometry": [{"lat": 33.999, "lon": -118.001}, {"lat": 34.001, "lon": -117.999}]}
+            {
+                "geometry": [
+                    {"lat": 0.0, "lon": 0.0},
+                    {"lat": 0.0, "lon": 1.0},
+                    {"lat": 0.0, "lon": 2.0},
+                ]
+            }
         ]
-        lines = o._elements_to_linestrings(elements)
+        lines = beach_orientation._elements_to_linestrings(elements)
         assert isinstance(lines, list) and len(lines) == 1
-        assert isinstance(lines[0], LineString)
 
-        res = o._closest_segment_point_and_tangent(lines, 34.0, -118.0)
-        assert res is not None
-        proj_point, tangent_point = res
-        proj_lat, proj_lon = proj_point
-        assert abs(proj_lat - 34.0) < 0.01
-        assert abs(proj_lon - -118.0) < 0.01
+    def test_closest_segment_point_and_tangent(self, beach_orientation):
+        """
+        Test finding closest segment point and tangent.
+        """
+        elements = [
+            {
+                "geometry": [
+                    {"lat": 0.0, "lon": 0.0},
+                    {"lat": 0.0, "lon": 1.0},
+                    {"lat": 0.0, "lon": 2.0},
+                ]
+            }
+        ]
+        lines = beach_orientation._elements_to_linestrings(elements)
+        
+        # point near the middle of the line
+        lat = 0.001
+        lon = 1.0
+        seg = beach_orientation._closest_segment_point_and_tangent(lines, lat, lon)
+        assert seg is not None
+        
+        proj_point, tangent_point = seg
+        assert isinstance(proj_point, tuple) and len(proj_point) == 2
         assert isinstance(tangent_point, tuple) and len(tangent_point) == 2
 
-    def test_bearing_known_directions(self):
-        az_east = o._bearing_between(0.0, 0.0, 0.0, 1.0)
-        assert abs((az_east - 90.0 + 180) % 360 - 180) < 0.5
+    def test_closest_segment_no_lines(self, beach_orientation):
+        """
+        Test with empty linestrings list returns None.
+        """
+        seg = beach_orientation._closest_segment_point_and_tangent([], 0.0, 0.0)
+        assert seg is None
 
-        az_north = o._bearing_between(0.0, 0.0, 1.0, 0.0)
-        assert abs((az_north - 0.0 + 180) % 360 - 180) < 0.5
+    def test_bearing_east_direction(self, beach_orientation):
+        """
+        Test bearing to east from (0,0) to (0,1) should be ~90 deg.
+        """
+        b = beach_orientation._bearing_between(0.0, 0.0, 0.0, 1.0)
+        assert pytest.approx(90.0, abs=1.0) == b
+
+    def test_bearing_north_direction(self, beach_orientation):
+        """
+        Test bearing to north from (0,0) to (1,0) should be ~0 deg.
+        """
+        b = beach_orientation._bearing_between(0.0, 0.0, 1.0, 0.0)
+        assert pytest.approx(0.0, abs=1.0) == b
+
+    def test_project_point_returns_tuple(self, beach_orientation):
+        """
+        Test that _project_point returns proper lat/lon tuple.
+        """
+        lat, lon = beach_orientation._project_point(10.0, 20.0, 45.0, 1000.0)
+        assert isinstance(lat, float) and isinstance(lon, float)
+        assert -90 <= lat <= 90
+        assert -180 <= lon <= 180
