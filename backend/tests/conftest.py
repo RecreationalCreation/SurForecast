@@ -193,16 +193,6 @@ def beach_orientation():
     return BeachOrientation()
 
 
-@pytest.fixture(autouse=True)
-def patch_httpx_post(monkeypatch):
-    """
-    Default mock for httpx.post (BeachOrientation tests).
-    Tests can override with: monkeypatch.setattr(httpx, "post", make_...)
-    """
-    monkeypatch.setattr(httpx, "post", _default_post_factory())
-    yield
-
-
 @pytest.fixture
 def patch_httpx_async_get(monkeypatch):
     """
@@ -212,6 +202,16 @@ def patch_httpx_async_get(monkeypatch):
     def _patcher(factory):
         monkeypatch.setattr(httpx.AsyncClient, "get", factory())
     return _patcher
+
+
+@pytest.fixture
+def patch_httpx_post(monkeypatch):
+    """
+    Mock for httpx.post (BeachOrientation tests).
+    Tests can override with: monkeypatch.setattr(httpx, "post", make_...)
+    """
+    monkeypatch.setattr(httpx, "post", _default_post_factory())
+    yield
 
 
 # ============================================================================

@@ -119,8 +119,60 @@ class BeachOrientation:
             return len(elems) > 0
         except Exception:
             return False
+        
+    def _average_coast_normal(
+        self,
+        linestr: LineString,
+        proj_point: Point,
+        window_m: float = 100.0,
+        max_points: int = 5
+    ) -> Optional[float]:
+        """
+        Compute an averaged normal to coastline near the projected point.
+        Uses up to `max_points` evenly spaced points within ±window_m.
 
-    # --- public API ---
+        Returns the azimuth (in degrees) of the normal vector pointing seaward.
+        """
+
+        # Converte o raio da janela de metros para graus (~111km por grau)
+        window_deg = window_m / 111000.0
+
+        # Distância acumulada ao longo da linha
+        distances = [linestr.project(Point(p)) for p in linestr.coords]
+        proj_d = linestr.project(proj_point)
+
+        # Filtra pontos dentro da janela
+        window_coords = [
+            p for d, p in zip(distances, linestr.coords)
+            if abs(d - proj_d) < window_deg
+        ]
+
+        # Se não há pontos suficientes, retorna None
+        if len(window_coords) < 2:
+            return None
+
+        # ⚙️ Limita a amostragem a no máximo `max_points` pontos
+        if len(window_coords) > max_points:
+            step = len(window_coords) / max_points
+            window_coords = [window_coords[int(i * step)] for i in range(max_points)]
+
+        # Calcula normais de cada segmento
+        bearings = []
+        for p1, p2 in zip(window_coords[:-1], window_coords[1:]):
+            lon1, lat1 = p1
+            lon2, lat2 = p2
+            fwd_az, _, _ = self.geod.inv(lon1, lat1, lon2, lat2)
+            bearings.append((fwd_az + 90.0) % 360.0)
+
+        # Média circular das normais
+        if not bearings:
+            return None
+
+        mean_x = sum(math.cos(math.radians(b)) for b in bearings) / len(bearings)
+        mean_y = sum(math.sin(math.radians(b)) for b in bearings) / len(bearings)
+        return (math.degrees(math.atan2(mean_y, mean_x)) + 360.0) % 360.0
+
+
     def resolve(self, lat: float, lon: float) -> Dict:
         """
         Try expanding bboxes and compute facing azimuth and confidence.
@@ -128,6 +180,7 @@ class BeachOrientation:
         """
         lines = []
         used_radius = None
+        # Try each search radius until coastline is found then break
         for r in self.search_radii:
             els = self._overpass_query_coastline(lat, lon, r)
             ls = self._elements_to_linestrings(els)
@@ -136,19 +189,49 @@ class BeachOrientation:
                 used_radius = r
                 break
         if not lines:
-            return {"lat": lat, "lon": lon, "facing_azimuth": None, "confidence": "low", "note": "no coastline found"}
+            return {
+                "lat": lat,
+                "lon": lon,
+                "facing_azimuth": None,
+                "confidence": "low",
+                "note": "no coastline found"
+            }
 
         seg = self._closest_segment_point_and_tangent(lines, lat, lon)
         if not seg:
-            return {"lat": lat, "lon": lon, "facing_azimuth": None, "confidence": "low", "note": "could not compute tangent"}
+            return {
+                "lat": lat,
+                "lon": lon,
+                "facing_azimuth": None,
+                "confidence": "low",
+                "note": "could not compute tangent"
+            }
 
         proj_point, tangent_point = seg
         proj_lat, proj_lon = proj_point
         tan_lat, tan_lon = tangent_point
 
-        tangent_bearing = self._bearing_between(proj_lat, proj_lon, tan_lat, tan_lon)
-        n1 = (tangent_bearing + 90) % 360
-        n2 = (tangent_bearing - 90) % 360
+        # --- 🔹 NEW: usar média de normais em vez de um único segmento ---
+        avg_normal = None
+        if lines:
+            best_linestr = lines[0]  # usa a primeira linha relevante
+            avg_normal = self._average_coast_normal(
+                best_linestr,
+                Point(proj_lon, proj_lat),
+                window_m=200.0,
+                max_points=5
+            )
+
+        # Se a média falhar, usa fallback com tangente antiga
+        if avg_normal is not None:
+            n1 = avg_normal
+            n2 = (avg_normal + 180) % 360
+            tangent_bearing = avg_normal
+        else:
+            tangent_bearing = self._bearing_between(proj_lat, proj_lon, tan_lat, tan_lon)
+            n1 = (tangent_bearing + 90) % 360
+            n2 = (tangent_bearing - 90) % 360
+        # ------------------------------------------------------------
 
         p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, self.projection_distance)
         p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, self.projection_distance)
@@ -182,8 +265,11 @@ class BeachOrientation:
                 "tangent_bearing": round(float(tangent_bearing), 2) if tangent_bearing is not None else None,
                 "water_sides": [w1, w2],
                 "samples": [[p1_lat, p1_lon], [p2_lat, p2_lon]],
+                # 🔹 adiciona info para debugging do novo método
+                "used_avg_normal": avg_normal is not None,
             },
         }
+
 
 
 # Backwards-compatible module-level function used across the codebase/tests
