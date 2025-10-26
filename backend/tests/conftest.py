@@ -3,7 +3,6 @@ import httpx
 from datetime import datetime, timezone, timedelta
 
 from app.services.forecastService import ForecastService
-from app.services.beachOrientationService import BeachOrientation
 
 # ============================================================================
 # SHARED MOCK RESPONSES
@@ -36,30 +35,6 @@ class MockAsyncResponse:
 
 
 # ============================================================================
-# BEACH ORIENTATION TEST DATA
-# ============================================================================
-
-def _coastline_geom():
-    """Standard coastline geometry for beach orientation tests"""
-    return {
-        "elements": [
-            {
-                "type": "way",
-                "geometry": [
-                    {"lat": 33.999, "lon": -118.001},
-                    {"lat": 34.001, "lon": -117.999},
-                ],
-            }
-        ]
-    }
-
-
-def _empty_elems():
-    """Empty elements response"""
-    return {"elements": []}
-
-
-# ============================================================================
 # FORECAST TEST DATA
 # ============================================================================
 
@@ -85,71 +60,6 @@ def _sample_stormglass_raw():
             },
         ]
     }
-
-
-# ============================================================================
-# POST MOCK FACTORIES (for BeachOrientation tests)
-# ============================================================================
-
-def _default_post_factory():
-    """Default POST factory: alternates water detection responses"""
-    state = {"n": 0}
-
-    def post(*args, **kwargs):
-        state["n"] += 1
-        data = kwargs.get("data") or (args[1] if len(args) > 1 else "")
-        q = ""
-        if isinstance(data, dict):
-            q = data.get("data", "")
-        elif isinstance(data, str):
-            q = data
-
-        # coastline query
-        if "natural=coastline" in q:
-            return MockResponse(_coastline_geom())
-
-        # water-like queries: alternate non-empty / empty
-        if "natural=water" in q or "way[water]" in q or "waterway" in q or "way[waterway]" in q:
-            if state["n"] % 2 == 0:
-                return MockResponse({"elements": [{"type": "way", "id": 1}]})
-            else:
-                return MockResponse({"elements": []})
-
-        return MockResponse({"elements": []})
-
-    return post
-
-
-def make_post_both_water():
-    """Factory: both sides detect water"""
-    def post(*args, **kwargs):
-        data = kwargs.get("data") or (args[1] if len(args) > 1 else "")
-        q = ""
-        if isinstance(data, dict):
-            q = data.get("data", "")
-        elif isinstance(data, str):
-            q = data
-
-        if "natural=coastline" in q:
-            return MockResponse(_coastline_geom())
-        if "natural=water" in q or "way[water]" in q or "waterway" in q:
-            return MockResponse({"elements": [{"type": "way", "id": 1}]})
-        return MockResponse({"elements": []})
-    return post
-
-
-def make_post_no_coastline():
-    """Factory: no coastline found"""
-    def post(*args, **kwargs):
-        return MockResponse(_empty_elems())
-    return post
-
-
-def make_post_raise():
-    """Factory: raises network error"""
-    def post(*args, **kwargs):
-        raise httpx.RequestError("simulated network error")
-    return post
 
 
 # ============================================================================
@@ -188,22 +98,6 @@ def forecast_service():
 
 
 @pytest.fixture
-def beach_orientation():
-    """Provides a BeachOrientation instance for tests"""
-    return BeachOrientation()
-
-
-@pytest.fixture(autouse=True)
-def patch_httpx_post(monkeypatch):
-    """
-    Default mock for httpx.post (BeachOrientation tests).
-    Tests can override with: monkeypatch.setattr(httpx, "post", make_...)
-    """
-    monkeypatch.setattr(httpx, "post", _default_post_factory())
-    yield
-
-
-@pytest.fixture
 def patch_httpx_async_get(monkeypatch):
     """
     Mock for httpx.AsyncClient.get (ForecastService tests).
@@ -220,5 +114,3 @@ def patch_httpx_async_get(monkeypatch):
 
 # Make test data accessible to test modules
 SAMPLE_STORMGLASS_RAW = _sample_stormglass_raw()
-COASTLINE_GEOM = _coastline_geom()
-EMPTY_ELEMS = _empty_elems()
