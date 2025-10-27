@@ -182,12 +182,12 @@ class Settings(BaseSettings):
         json_schema_extra={"env": "BEACH_SEARCH_RADII"}
     )
     beach_projection_distance: int = Field(
-        200,
+        50,
         description="Projection distance for water detection (meters)",
         json_schema_extra={"env": "BEACH_PROJECTION_DISTANCE"}
     )
     beach_water_detection_radius: int = Field(
-        50,
+        30,
         description="Water detection radius around point (meters)",
         json_schema_extra={"env": "BEACH_WATER_DETECTION_RADIUS"}
     )

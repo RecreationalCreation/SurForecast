@@ -34,14 +34,9 @@ class BeachOrientation:
 
     # --- helpers (converted from module-level functions) ---
     def _overpass_query_coastline(self, lat: float, lon: float, radius_m: int) -> List[Dict]:
-        lat_deg = radius_m / 111000.0
-        lon_deg = radius_m / (111000.0 * max(math.cos(math.radians(lat)), 0.0001))
-        south = lat - lat_deg
-        north = lat + lat_deg
-        west = lon - lon_deg
-        east = lon + lon_deg
-
+        south, west, north, east = self._calculate_bbox(lat, lon, radius_m)
         q = f"[out:json][timeout:25];(way[natural=coastline]({south},{west},{north},{east}););out geom;"
+
         try:
             r = httpx.post(self.overpass_url, data={"data": q}, timeout=float(self.coastline_timeout))
             r.raise_for_status()
@@ -103,22 +98,87 @@ class BeachOrientation:
         lon2, lat2, _ = self.geod.fwd(lon, lat, azimuth, distance_m)
         return lat2, lon2
 
+    def _calculate_bbox(self, lat: float, lon: float, radius_m: int) -> Tuple[float, float, float, float]:
+        """Calculate bounding box (south, west, north, east) for a given radius in meters."""
+        lat_deg = radius_m / 111000.0
+        lon_deg = radius_m / (111000.0 * max(math.cos(math.radians(lat)), 0.0001))
+        return lat - lat_deg, lon - lon_deg, lat + lat_deg, lon + lon_deg
+
     def _is_point_water(self, lat: float, lon: float) -> bool:
-        lat_deg = self.water_detection_radius / 111000.0
-        lon_deg = self.water_detection_radius / (111000.0 * max(math.cos(math.radians(lat)), 0.0001))
-        south = lat - lat_deg
-        north = lat + lat_deg
-        west = lon - lon_deg
-        east = lon + lon_deg
-        q = f"[out:json][timeout:15];(way[natural=water]({south},{west},{north},{east});way[water]({south},{west},{north},{east});way[waterway]({south},{west},{north},{east}););out;"
+        """
+        Versão otimizada da sua lógica:
+        - Oceano aberto: não tem nada próximo
+        - Terra: sempre tem algo próximo
+        - Águas específicas: podem ter tags de água
+        """
+        
+        # Primeira query: buscar QUALQUER elemento
+        q_any = f"""[out:json][timeout:20];
+        (
+        nwr(around:{self.water_detection_radius},{lat},{lon});
+        );
+        out tags;"""
+        
         try:
-            r = httpx.post(self.overpass_url, data={"data": q}, timeout=float(self.water_timeout))
+            r = httpx.post(self.overpass_url, data={"data": q_any}, timeout=float(self.water_timeout))
             r.raise_for_status()
             data = r.json()
-            elems = data.get("elements", [])
-            return len(elems) > 0
+            elements = data.get("elements", [])
+            
+            if not elements:
+                # Nenhum elemento = oceano aberto
+                return True
+            
+            # Se tem elementos, verificar se são de água
+            return self._analyze_nearby_elements(elements)
+            
         except Exception:
-            return False
+            return True
+
+    def _analyze_nearby_elements(self, elements: List[Dict]) -> bool:
+        """
+        Analisa elementos próximos para determinar se o ponto está na água.
+        """
+        water_indicators = 0
+        land_indicators = 0
+        
+        for element in elements:
+            tags = element.get("tags", {})
+            
+            # Indicadores de água
+            water_tags = [
+                tags.get("natural") == "water",
+                "water" in tags,
+                "waterway" in tags,
+                tags.get("place") in ["sea", "ocean", "bay", "strait"],
+            ]
+            
+            if any(water_tags):
+                water_indicators += 1
+                continue
+            
+            # Indicadores de terra
+            land_tags = [
+                "landuse" in tags,
+                "building" in tags,
+                "highway" in tags,
+                "amenity" in tags,
+                tags.get("natural") in ["forest", "grassland", "scrub", "beach", "sand", "rock"],
+                "man_made" in tags,
+                "leisure" in tags,
+                "tourism" in tags,
+            ]
+            
+            if any(land_tags):
+                land_indicators += 1
+        
+        # Decisão final
+        if water_indicators > 0 and land_indicators == 0:
+            return True  # Só água
+        elif land_indicators > 0:
+            return False  # Tem terra
+        else:
+            return True  # Ambíguo, assumir água
 
     # --- public API ---
     def resolve(self, lat: float, lon: float) -> Dict:
@@ -156,6 +216,18 @@ class BeachOrientation:
         w1 = self._is_point_water(p1_lat, p1_lon)
         w2 = self._is_point_water(p2_lat, p2_lon)
 
+        trys=0
+
+        # Expand projection distance if both sides are the same (both water or both land)
+        while w1 == w2 and trys < 3:
+            self.projection_distance += self.projection_distance
+            p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, self.projection_distance)
+            p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, self.projection_distance)
+            w1 = self._is_point_water(p1_lat, p1_lon)
+            w2 = self._is_point_water(p2_lat, p2_lon)
+            trys += 1
+
+        print(trys)
         if w1 and not w2:
             facing = n1
         elif w2 and not w1:
@@ -165,12 +237,12 @@ class BeachOrientation:
         else:
             facing = n1
 
-        if used_radius and used_radius <= 300 and (w1 != w2):
-            confidence = "high"
-        elif used_radius and used_radius <= 1000:
-            confidence = "medium"
-        else:
+        if w1 == w2 or not used_radius:
             confidence = "low"
+        elif used_radius and used_radius <= 300:
+            confidence = "high"
+        else:
+            confidence = "medium"
 
         return {
             "lat": lat,
@@ -185,7 +257,7 @@ class BeachOrientation:
             },
         }
 
-
+ 
 # Backwards-compatible module-level function used across the codebase/tests
 def resolve_beach_orientation(lat: float, lon: float) -> Dict:
     svc = BeachOrientation()
