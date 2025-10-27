@@ -6,7 +6,6 @@ This service provides neutral, descriptive data without subjective judgments abo
 wave quality. It categorizes conditions objectively for later interpretation by LLMs or other modules.
 """
 from __future__ import annotations
-import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
@@ -25,43 +24,18 @@ class ForecastService:
     
     Usage:
         svc = ForecastService()
-        raw = await svc.fetch_raw(lat, lon, start, end)
+        raw = svc.fetch_raw(lat, lon, start, end)
         points = svc.normalize(raw)
         points = [svc.categorize_conditions(p, beach_azimuth) for p in points]
     """
     
     def __init__(self):
-        settings = get_settings()
-        self.stormglass_url = settings.stormglass_url
-        self.stormglass_key = settings.stormglass_key
-        self.raw_cache_ttl = settings.raw_cache_ttl
         
-        # Store settings reference for categorization
-        self.settings = settings
-        
-        # Lightweight in-memory TTL cache for raw responses
-        self._raw_cache: Dict[str, Tuple[datetime, Dict[str, Any]]] = {}
-        self._cache_lock = asyncio.Lock()
+        self.settings = get_settings()
+        self.stormglass_url = self.settings.stormglass_url
+        self.stormglass_key = self.settings.stormglass_key
 
-    def _cache_key(self, lat: float, lon: float, start: datetime, end: datetime, params: str) -> str:
-        return f"{round(lat, 4)}:{round(lon, 4)}:{start.isoformat()}:{end.isoformat()}:{params}"
-
-    async def _cache_get(self, key: str) -> Optional[Dict[str, Any]]:
-        async with self._cache_lock:
-            entry = self._raw_cache.get(key)
-            if not entry:
-                return None
-            ts, data = entry
-            if datetime.now(timezone.utc) - ts > timedelta(seconds=self.raw_cache_ttl):
-                self._raw_cache.pop(key, None)
-                return None
-            return data
-
-    async def _cache_set(self, key: str, data: Dict[str, Any]) -> None:
-        async with self._cache_lock:
-            self._raw_cache[key] = (datetime.now(timezone.utc), data)
-
-    async def fetch_raw(
+    def fetch_raw(
         self,
         lat: float,
         lon: float,
@@ -70,14 +44,8 @@ class ForecastService:
         params: str = "swellHeight,swellPeriod,swellDirection,windSpeed,windDirection",
     ) -> Dict[str, Any]:
         """
-        Async fetch to Stormglass v2. Uses in-memory cache to reduce requests.
+        Synchronous fetch to Stormglass v2. Sempre faz a requisição HTTP (sem cache).
         """
-        key = self._cache_key(lat, lon, start, end, params)
-        cached = await self._cache_get(key)
-        if cached is not None:
-            logger.debug("Forecast cache hit %s", key)
-            return cached
-
         headers = {}
         if self.stormglass_key:
             headers["Authorization"] = self.stormglass_key
@@ -90,11 +58,10 @@ class ForecastService:
             "end": end.replace(tzinfo=timezone.utc).isoformat(),
         }
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get(self.stormglass_url, params=query, headers=headers)
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.get(self.stormglass_url, params=query, headers=headers)
             resp.raise_for_status()
             data = resp.json()
-            await self._cache_set(key, data)
             return data
 
     @staticmethod
