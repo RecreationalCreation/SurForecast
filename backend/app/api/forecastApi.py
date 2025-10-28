@@ -13,7 +13,6 @@ from app.config import get_settings
 router = APIRouter(prefix="/api/forecast", tags=["forecast"])
 logger = logging.getLogger(__name__)
 _settings = get_settings()
-_forecast_service = ForecastService()
 
 
 @router.post("/point", response_model=ForecastResponse)
@@ -23,29 +22,24 @@ async def forecast_point(req: ForecastRequest):
     Returns neutral, descriptive data without subjective quality judgments.
     """
     try:
+        # Calculate temporal boundaries
         start = req.start or datetime.now(timezone.utc)
         end = req.end or (start + timedelta(hours=48))
         
-        # Fetch and normalize raw data
-        raw = await _forecast_service.fetch_raw(req.lat, req.lon, start, end)
-        points = _forecast_service.normalize(raw)
-        
-        # Add objective categorization
-        for p in points:
-            _forecast_service.categorize_conditions(p, req.beach_facing_azimuth)
-        
-        # Prepare metadata
-        metadata = {}
-        if req.beach_facing_azimuth is not None:
-            metadata["beach_azimuth"] = req.beach_facing_azimuth
-        
-        return ForecastResponse(
+        # Initialize service with request parameters
+        service = ForecastService(
             lat=req.lat,
             lon=req.lon,
-            points=points,
-            metadata=metadata,
-            debug={"fetched_from_cache": None},
+            start=start,
+            end=end,
+            beach_facing_azimuth=req.beach_facing_azimuth,
+            timeout=_settings.stormglass_timeout,
         )
+        
+        # Generate complete forecast response
+        response = service.generate(include_debug=False)
+        
+        return response
         
     except httpx.HTTPStatusError as e:
         logger.exception("Stormglass HTTP error: %s", e.response.status_code)

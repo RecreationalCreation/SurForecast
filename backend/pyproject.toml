@@ -31,7 +31,5 @@ build-backend = "setuptools.build_meta"
 
 # name=pyproject.toml (adicionar/editar apenas a seção pytest)
 [tool.pytest.ini_options]
-asyncio_default_fixture_loop_scope = "function"
-asyncio_mode = "auto"
 pythonpath = "."
 addopts = "-q"

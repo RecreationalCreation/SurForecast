@@ -9,14 +9,9 @@ class OrientationRequest(BaseModel):
     Input payload for resolving beach orientation.
 
     lat/lon: point to resolve against the coastline.
-    max_search_radius_m: optional maximum search radius (meters). If omitted the service's defaults are used.
     """
     lat: float = Field(..., description="Latitude in decimal degrees")
     lon: float = Field(..., description="Longitude in decimal degrees")
-    max_search_radius_m: Optional[int] = Field(
-        None,
-        description="Optional maximum search radius in meters to limit coastline lookup (overrides service defaults)"
-    )
 
 
 class OrientationDebug(BaseModel):

@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional, Tuple
 import httpx
 
 from app.config import get_settings
-from app.schemas.forecastSchema import ForecastPoint
+from app.schemas.forecastSchema import ForecastPoint, ForecastResponse, ForecastRequest
 
 logger = logging.getLogger(__name__)
 
@@ -22,18 +22,141 @@ class ForecastService:
     """
     Encapsulates Stormglass API interaction, data normalization, and neutral categorization.
     
+    Design: Initialize with location and temporal parameters, then call generate()
+    to produce a complete ForecastResponse object.
+    
     Usage:
-        svc = ForecastService()
-        raw = svc.fetch_raw(lat, lon, start, end)
-        points = svc.normalize(raw)
-        points = [svc.categorize_conditions(p, beach_azimuth) for p in points]
+        svc = ForecastService(
+            lat=40.5,
+            lon=-8.7,
+            start=datetime(...),
+            end=datetime(...),
+            beach_facing_azimuth=90.0
+        )
+        response = svc.generate()  # Returns ForecastResponse
+        
+        # Or override specific parameters:
+        response = svc.generate(include_debug=True)
     """
     
-    def __init__(self):
+    def __init__(
+        self,
+        lat: float,
+        lon: float,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
+        beach_facing_azimuth: Optional[float] = None,
+        params: str = "waveHeight,wavePeriod,waveDirection,windSpeed,windDirection",
+        timeout: Optional[int] = None,
+    ):
+        """
+        Initialize ForecastService with location and temporal parameters.
         
+        Args:
+            lat: Latitude in decimal degrees
+            lon: Longitude in decimal degrees
+            start: Start time (UTC) for forecast. Defaults to now.
+            end: End time (UTC) for forecast. Defaults to now + 48 hours.
+            beach_facing_azimuth: Beach orientation azimuth in degrees (0-360).
+                                 If None, angles won't be calculated.
+            params: Comma-separated Stormglass parameters to fetch.
+            timeout: HTTP timeout in seconds. Uses settings default if None.
+        """
         self.settings = get_settings()
+        
+        # Location parameters
+        self.lat = lat
+        self.lon = lon
+        self.beach_facing_azimuth = beach_facing_azimuth
+        
+        # Temporal parameters (default to now..now+48h if not provided)
+        now = datetime.now(timezone.utc)
+        self.start = start or now
+        self.end = end or (now + timedelta(hours=48))
+        
+        # API parameters
+        self.params = params
+        self.timeout = timeout or self.settings.stormglass_timeout
         self.stormglass_url = self.settings.stormglass_url
         self.stormglass_key = self.settings.stormglass_key
+
+    def generate(
+        self,
+        include_debug: bool = False,
+    ) -> ForecastResponse:
+        """
+        Main orchestration method: fetch → normalize → categorize → return ForecastResponse.
+        
+        This is the primary entry point after initialization. It fetches data from Stormglass,
+        normalizes it, applies categorization, and returns a complete ForecastResponse object.
+        
+        Args:
+            include_debug: If True, includes debug information in the response.
+            
+        Returns:
+            ForecastResponse containing all forecast points with categorized conditions.
+            
+        Raises:
+            httpx.RequestError: If the API request fails.
+        """
+        logger.info(f"Generating forecast for ({self.lat}, {self.lon}) from {self.start} to {self.end}")
+        
+        # Step 1: Fetch raw data from Stormglass
+        try:
+            raw_data = self.fetch_raw(
+                lat=self.lat,
+                lon=self.lon,
+                start=self.start,
+                end=self.end,
+                params=self.params
+            )
+        except Exception as e:
+            logger.error(f"Failed to fetch forecast data: {e}")
+            raise
+        
+        # Step 2: Normalize to ForecastPoint objects
+        points = self.normalize(raw_data)
+        logger.info(f"Normalized {len(points)} forecast points")
+        print(f"Normalized {len(points)} forecast points")
+        
+        # Step 3: Categorize conditions for each point
+        categorized_points = [
+            self.categorize_conditions(p, self.beach_facing_azimuth)
+            for p in points
+        ]
+        
+        # Step 4: Build metadata
+        metadata = {
+            "location": {"lat": self.lat, "lon": self.lon},
+            "period": {
+                "start": self.start.isoformat(),
+                "end": self.end.isoformat(),
+            },
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "beach_facing_azimuth": self.beach_facing_azimuth,
+        }
+        
+        # Step 5: Optional debug info
+        debug_info = None
+        if include_debug:
+            debug_info = {
+                "raw_points_count": len(raw_data.get("hours", [])),
+                "normalized_points": len(points),
+                "categorized_points": len(categorized_points),
+                "request_params": self.params,
+            }
+        
+        # Step 6: Create and return ForecastResponse
+        response = ForecastResponse(
+            lat=self.lat,
+            lon=self.lon,
+            points=categorized_points,
+            metadata=metadata,
+            debug=debug_info,
+        )
+        
+        logger.info(f"Successfully generated ForecastResponse with {len(response.points)} points")
+        return response
 
     def fetch_raw(
         self,
@@ -41,10 +164,20 @@ class ForecastService:
         lon: float,
         start: datetime,
         end: datetime,
-        params: str = "swellHeight,swellPeriod,swellDirection,windSpeed,windDirection",
+        params: str = "waveHeight,wavePeriod,waveDirection,windSpeed,windDirection",
     ) -> Dict[str, Any]:
         """
-        Synchronous fetch to Stormglass v2. Sempre faz a requisição HTTP (sem cache).
+        Synchronous fetch to Stormglass v2 API.
+        
+        Args:
+            lat: Latitude
+            lon: Longitude
+            start: Start datetime (UTC)
+            end: End datetime (UTC)
+            params: Comma-separated parameter names
+            
+        Returns:
+            Raw JSON response from Stormglass API
         """
         headers = {}
         if self.stormglass_key:
@@ -58,10 +191,11 @@ class ForecastService:
             "end": end.replace(tzinfo=timezone.utc).isoformat(),
         }
 
-        with httpx.Client(timeout=20.0) as client:
+        with httpx.Client(timeout=float(self.timeout)) as client:
             resp = client.get(self.stormglass_url, params=query, headers=headers)
             resp.raise_for_status()
             data = resp.json()
+            logger.debug(f"Fetched raw forecast data: {len(data.get('hours', []))} hours")
             return data
 
     @staticmethod
@@ -87,6 +221,7 @@ class ForecastService:
     def normalize(self, raw: Dict[str, Any]) -> List[ForecastPoint]:
         """
         Convert Stormglass raw JSON into ForecastPoint list (hourly entries).
+        Picks preferred source value (noaa > meteo > sg > others) for each parameter.
         """
         points: List[ForecastPoint] = []
         entries = raw.get("hours") or raw.get("data") or raw.get("hoursForecast") or raw.get("hours", [])
@@ -101,11 +236,12 @@ class ForecastService:
                 time = datetime.fromisoformat(t.replace("Z", "+00:00"))
             except Exception:
                 continue
+            
             fp = ForecastPoint(
                 time=time,
-                swellHeight=self._pick_source_value(e.get("swellHeight")),
-                swellPeriod=self._pick_source_value(e.get("swellPeriod")),
-                swellDirection=self._pick_source_value(e.get("swellDirection")),
+                waveHeight=self._pick_source_value(e.get("waveHeight")),
+                wavePeriod=self._pick_source_value(e.get("wavePeriod")),
+                waveDirection=self._pick_source_value(e.get("waveDirection")),
                 windSpeed=self._pick_source_value(e.get("windSpeed")),
                 windDirection=self._pick_source_value(e.get("windDirection")),
             )
@@ -117,38 +253,38 @@ class ForecastService:
         """Return minimal absolute angle difference in degrees (0..180)."""
         return abs((a - b + 180) % 360 - 180)
 
-    def categorize_swell_height(self, height: Optional[float]) -> Optional[str]:
+    def categorize_wave_height(self, height: Optional[float]) -> Optional[str]:
         """
-        Categorize swell height into objective ranges using config thresholds.
+        Categorize wave height into objective ranges using config thresholds.
         """
         if height is None:
             return None
         
-        labels = self.settings.swell_height_label_list
+        labels = self.settings.wave_height_label_list
         
-        if height <= self.settings.swell_height_very_small_max:
+        if height <= self.settings.wave_height_very_small_max:
             return labels[0]  # "very small"
-        elif height <= self.settings.swell_height_small_max:
+        elif height <= self.settings.wave_height_small_max:
             return labels[1]  # "small"
-        elif height <= self.settings.swell_height_medium_max:
+        elif height <= self.settings.wave_height_medium_max:
             return labels[2]  # "medium"
-        elif height <= self.settings.swell_height_large_max:
+        elif height <= self.settings.wave_height_large_max:
             return labels[3]  # "large"
         else:
             return labels[4]  # "very large"
 
-    def categorize_swell_period(self, period: Optional[float]) -> Optional[str]:
+    def categorize_wave_period(self, period: Optional[float]) -> Optional[str]:
         """
-        Categorize swell period into objective ranges using config thresholds.
+        Categorize wave period into objective ranges using config thresholds.
         """
         if period is None:
             return None
         
-        labels = self.settings.swell_period_label_list
+        labels = self.settings.wave_period_label_list
         
-        if period <= self.settings.swell_period_short_max:
+        if period <= self.settings.wave_period_short_max:
             return labels[0]  # "short"
-        elif period <= self.settings.swell_period_medium_max:
+        elif period <= self.settings.wave_period_medium_max:
             return labels[1]  # "medium"
         else:
             return labels[2]  # "long"
@@ -171,36 +307,36 @@ class ForecastService:
 
     def calculate_angles(
         self, 
-        swell_direction: Optional[float], 
+        wave_direction: Optional[float], 
         wind_direction: Optional[float], 
         beach_facing_azimuth: Optional[float]
     ) -> Optional[Dict[str, Any]]:
         """
-        Calculate angular relationships between swell/wind and beach orientation using config thresholds.
+        Calculate angular relationships between wave/wind and beach orientation using config thresholds.
         """
         if beach_facing_azimuth is None:
             return None
 
         angles = {}
 
-        # Swell to beach relationship
-        if swell_direction is not None:
-            swell_to_beach = self._angle_diff(swell_direction, beach_facing_azimuth)
-            angles["swell_to_beach"] = round(swell_to_beach, 1)
+        # Wave to beach relationship
+        if wave_direction is not None:
+            wave_to_beach = self._angle_diff(wave_direction, beach_facing_azimuth)
+            angles["wave_to_beach"] = round(wave_to_beach, 1)
             
-            # Classify swell alignment using config thresholds
-            swell_labels = self.settings.swell_alignment_label_list
+            # Classify wave alignment using config thresholds
+            wave_labels = self.settings.wave_alignment_label_list
             
-            if swell_to_beach <= self.settings.swell_frontal_max:
-                swell_alignment = swell_labels[0]  # "frontal"
-            elif swell_to_beach <= self.settings.swell_diagonal_max:
-                swell_alignment = swell_labels[1]  # "diagonal"
-            elif swell_to_beach <= self.settings.swell_lateral_max:
-                swell_alignment = swell_labels[2]  # "lateral"
+            if wave_to_beach <= self.settings.wave_frontal_max:
+                wave_alignment = wave_labels[0]  # "frontal"
+            elif wave_to_beach <= self.settings.wave_diagonal_max:
+                wave_alignment = wave_labels[1]  # "diagonal"
+            elif wave_to_beach <= self.settings.wave_lateral_max:
+                wave_alignment = wave_labels[2]  # "lateral"
             else:
-                swell_alignment = swell_labels[3]  # "offshore"
+                wave_alignment = wave_labels[3]  # "offshore"
             
-            angles["swell_alignment"] = swell_alignment
+            angles["wave_alignment"] = wave_alignment
 
         # Wind to beach relationship
         if wind_direction is not None:
@@ -233,13 +369,13 @@ class ForecastService:
         Uses configurable thresholds from settings.
         """
         # Add semantic categories
-        fp.swellHeightCategory = self.categorize_swell_height(fp.swellHeight)
-        fp.swellPeriodCategory = self.categorize_swell_period(fp.swellPeriod)
+        fp.waveHeightCategory = self.categorize_wave_height(fp.waveHeight)
+        fp.wavePeriodCategory = self.categorize_wave_period(fp.wavePeriod)
         fp.windSpeedCategory = self.categorize_wind_speed(fp.windSpeed)
         
         # Add angular relationships
         fp.angles = self.calculate_angles(
-            fp.swellDirection, 
+            fp.waveDirection, 
             fp.windDirection, 
             beach_facing_azimuth
         )

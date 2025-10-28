@@ -37,39 +37,39 @@ class Settings(BaseSettings):
     # FORECAST CATEGORIZATION SETTINGS
     # ============================================================================
     
-    # Swell Height Categories (meters)
-    swell_height_very_small_max: float = Field(
+    # Wave Height Categories (meters)
+    wave_height_very_small_max: float = Field(
         0.5,
-        description="Maximum threshold for 'very small' swell (meters)",
-        json_schema_extra={"env": "SWELL_HEIGHT_VERY_SMALL_MAX"}
+        description="Maximum threshold for 'very small' wave (meters)",
+        json_schema_extra={"env": "WAVE_HEIGHT_VERY_SMALL_MAX"}
     )
-    swell_height_small_max: float = Field(
+    wave_height_small_max: float = Field(
         1.0,
-        description="Maximum threshold for 'small' swell (meters)",
-        json_schema_extra={"env": "SWELL_HEIGHT_SMALL_MAX"}
+        description="Maximum threshold for 'small' wave (meters)",
+        json_schema_extra={"env": "WAVE_HEIGHT_SMALL_MAX"}
     )
-    swell_height_medium_max: float = Field(
+    wave_height_medium_max: float = Field(
         2.0,
-        description="Maximum threshold for 'medium' swell (meters)",
-        json_schema_extra={"env": "SWELL_HEIGHT_MEDIUM_MAX"}
+        description="Maximum threshold for 'medium' wave (meters)",
+        json_schema_extra={"env": "WAVE_HEIGHT_MEDIUM_MAX"}
     )
-    swell_height_large_max: float = Field(
+    wave_height_large_max: float = Field(
         3.5,
-        description="Maximum threshold for 'large' swell (meters)",
-        json_schema_extra={"env": "SWELL_HEIGHT_LARGE_MAX"}
+        description="Maximum threshold for 'large' wave (meters)",
+        json_schema_extra={"env": "WAVE_HEIGHT_LARGE_MAX"}
     )
     # Above this value = "very large"
 
-    # Swell Period Categories (seconds)
-    swell_period_short_max: float = Field(
+    # Wave Period Categories (seconds)
+    wave_period_short_max: float = Field(
         8.0,
         description="Maximum threshold for 'short' period (seconds)",
-        json_schema_extra={"env": "SWELL_PERIOD_SHORT_MAX"}
+        json_schema_extra={"env": "WAVE_PERIOD_SHORT_MAX"}
     )
-    swell_period_medium_max: float = Field(
+    wave_period_medium_max: float = Field(
         12.0,
         description="Maximum threshold for 'medium' period (seconds)",
-        json_schema_extra={"env": "SWELL_PERIOD_MEDIUM_MAX"}
+        json_schema_extra={"env": "WAVE_PERIOD_MEDIUM_MAX"}
     )
     # Above this value = "long"
 
@@ -87,20 +87,20 @@ class Settings(BaseSettings):
     # Above this value = "strong"
 
     # Angular Classification Thresholds (degrees)
-    swell_frontal_max: float = Field(
+    wave_frontal_max: float = Field(
         30.0,
-        description="Maximum angle for 'frontal' swell (degrees)",
-        json_schema_extra={"env": "SWELL_FRONTAL_MAX"}
+        description="Maximum angle for 'frontal' wave (degrees)",
+        json_schema_extra={"env": "WAVE_FRONTAL_MAX"}
     )
-    swell_diagonal_max: float = Field(
+    wave_diagonal_max: float = Field(
         60.0,
-        description="Maximum angle for 'diagonal' swell (degrees)",
-        json_schema_extra={"env": "SWELL_DIAGONAL_MAX"}
+        description="Maximum angle for 'diagonal' wave (degrees)",
+        json_schema_extra={"env": "WAVE_DIAGONAL_MAX"}
     )
-    swell_lateral_max: float = Field(
+    wave_lateral_max: float = Field(
         120.0,
-        description="Maximum angle for 'lateral' swell (degrees)",
-        json_schema_extra={"env": "SWELL_LATERAL_MAX"}
+        description="Maximum angle for 'lateral' wave (degrees)",
+        json_schema_extra={"env": "WAVE_LATERAL_MAX"}
     )
     # Above this value = "offshore"
 
@@ -122,25 +122,25 @@ class Settings(BaseSettings):
     # Above this value = "offshore"
 
     # Category Labels (customizable for i18n)
-    swell_height_labels: str = Field(
+    wave_height_labels: str = Field(
         "very small,small,medium,large,very large",
-        description="Swell height category labels (comma separated)",
-        json_schema_extra={"env": "SWELL_HEIGHT_LABELS"}
+        description="Wave height category labels (comma separated)",
+        json_schema_extra={"env": "WAVE_HEIGHT_LABELS"}
     )
-    swell_period_labels: str = Field(
+    wave_period_labels: str = Field(
         "short,medium,long",
-        description="Swell period category labels (comma separated)",
-        json_schema_extra={"env": "SWELL_PERIOD_LABELS"}
+        description="Wave period category labels (comma separated)",
+        json_schema_extra={"env": "WAVE_PERIOD_LABELS"}
     )
     wind_speed_labels: str = Field(
         "weak,moderate,strong",
         description="Wind speed category labels (comma separated)",
         json_schema_extra={"env": "WIND_SPEED_LABELS"}
     )
-    swell_alignment_labels: str = Field(
+    wave_alignment_labels: str = Field(
         "frontal,diagonal,lateral,offshore",
-        description="Swell alignment labels (comma separated)",
-        json_schema_extra={"env": "SWELL_ALIGNMENT_LABELS"}
+        description="Wave alignment labels (comma separated)",
+        json_schema_extra={"env": "WAVE_ALIGNMENT_LABELS"}
     )
     wind_alignment_labels: str = Field(
         "onshore,side-onshore,side-offshore,offshore",
@@ -197,14 +197,14 @@ class Settings(BaseSettings):
     # ============================================================================
     
     @property
-    def swell_height_label_list(self) -> List[str]:
-        """Returns list of swell height labels"""
-        return [label.strip() for label in self.swell_height_labels.split(",")]
+    def wave_height_label_list(self) -> List[str]:
+        """Returns list of wave height labels"""
+        return [label.strip() for label in self.wave_height_labels.split(",")]
     
     @property
-    def swell_period_label_list(self) -> List[str]:
-        """Returns list of swell period labels"""
-        return [label.strip() for label in self.swell_period_labels.split(",")]
+    def wave_period_label_list(self) -> List[str]:
+        """Returns list of wave period labels"""
+        return [label.strip() for label in self.wave_period_labels.split(",")]
     
     @property
     def wind_speed_label_list(self) -> List[str]:
@@ -212,9 +212,9 @@ class Settings(BaseSettings):
         return [label.strip() for label in self.wind_speed_labels.split(",")]
     
     @property
-    def swell_alignment_label_list(self) -> List[str]:
-        """Returns list of swell alignment labels"""
-        return [label.strip() for label in self.swell_alignment_labels.split(",")]
+    def wave_alignment_label_list(self) -> List[str]:
+        """Returns list of wave alignment labels"""
+        return [label.strip() for label in self.wave_alignment_labels.split(",")]
     
     @property
     def wind_alignment_label_list(self) -> List[str]:
@@ -225,17 +225,17 @@ class Settings(BaseSettings):
     # VALIDATORS
     # ============================================================================
 
-    @field_validator("swell_height_very_small_max", "swell_height_small_max", 
-                    "swell_height_medium_max", "swell_height_large_max")
+    @field_validator("wave_height_very_small_max", "wave_height_small_max", 
+                    "wave_height_medium_max", "wave_height_large_max")
     @classmethod
-    def validate_swell_heights(cls, v):
+    def validate_wave_heights(cls, v):
         if v <= 0:
             raise ValueError("Height thresholds must be positive")
         return v
 
-    @field_validator("swell_period_short_max", "swell_period_medium_max")
+    @field_validator("wave_period_short_max", "wave_period_medium_max")
     @classmethod
-    def validate_swell_periods(cls, v):
+    def validate_wave_periods(cls, v):
         if v <= 0:
             raise ValueError("Period thresholds must be positive")
         return v
@@ -247,7 +247,7 @@ class Settings(BaseSettings):
             raise ValueError("Wind speed thresholds must be positive")
         return v
 
-    @field_validator("swell_frontal_max", "swell_diagonal_max", "swell_lateral_max",
+    @field_validator("wave_frontal_max", "wave_diagonal_max", "wave_lateral_max",
                     "wind_onshore_max", "wind_side_onshore_max", "wind_side_offshore_max")
     @classmethod
     def validate_angles(cls, v):
