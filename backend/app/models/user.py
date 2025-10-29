@@ -11,7 +11,12 @@ class User(BaseModel):
     """
     User entity.
     
-    Stores basic user information and links to UserProfile for preferences.
+    Stores basic user information and links to:
+    - UserProfile (preferences)
+    - UserForecastScore (personalized scores)
+    - SavedForecast (saved forecasts)
+    - FavoriteBeach (favorite locations)
+    - ChatMessage (conversation history)
     """
     
     __tablename__ = "users"
@@ -21,11 +26,35 @@ class User(BaseModel):
     password_hash = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     
-    # Relationship
+    # Relationships
     profile = relationship(
         "UserProfile",
         back_populates="user",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+    
+    forecast_scores = relationship(
+        "UserForecastScore",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    
+    saved_forecasts = relationship(
+        "SavedForecast",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    
+    favorite_beaches = relationship(
+        "FavoriteBeach",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    
+    chat_history = relationship(
+        "ChatMessage",
+        back_populates="user",
         cascade="all, delete-orphan",
     )
     

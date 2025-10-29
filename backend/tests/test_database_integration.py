@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models import User, UserProfile, Beach
+from app.models.user_profile import SurfStyle, SkillLevel
 from app.repositories import UserRepository, BeachRepository
 
 
@@ -97,8 +98,8 @@ async def test_user_profile_relationship(db_session: AsyncSession):
     # Manually add profile
     profile = UserProfile(
         user_id=user.id,
-        surf_style="shortboard",
-        skill_level="advanced",
+        surf_style=SurfStyle.SURF,
+        skill_level=SkillLevel.ADVANCED,
         min_wave_height=1.0,
         max_wave_height=3.0,
     )
@@ -110,7 +111,7 @@ async def test_user_profile_relationship(db_session: AsyncSession):
     await db_session.refresh(user_with_profile, ["profile"])
     
     assert user_with_profile.profile is not None
-    assert user_with_profile.profile.skill_level == "advanced"
+    assert user_with_profile.profile.skill_level == SkillLevel.ADVANCED
 
 
 @pytest.mark.asyncio

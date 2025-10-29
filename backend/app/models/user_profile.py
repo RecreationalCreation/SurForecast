@@ -2,9 +2,51 @@
 UserProfile model: user preferences and surf profile.
 """
 
-from sqlalchemy import Column, String, Integer, Float, ForeignKey, Index
+from sqlalchemy import Column, String, Integer, Float, ForeignKey, Index, Enum as SQLEnum
 from sqlalchemy.orm import relationship
+import enum
 from app.models.base import BaseModel
+
+
+# Enums for DB-level validation
+class SurfStyle(enum.Enum):
+    SURF = "surf"
+    WINDSURF = "windsurf"
+    BODYBOARD = "bodyboard"
+    LONGBOARD = "longboard"
+    STANDUP_PADDLE = "standup_paddle"
+
+
+class SkillLevel(enum.Enum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+    EXPERT = "expert"
+
+
+class PreferredWave(enum.Enum):
+    SMALL = "small"      # < 1m
+    MEDIUM = "medium"    # 1-2m
+    LARGE = "large"      # > 2m
+
+
+class WindTolerance(enum.Enum):
+    OFFSHORE_ONLY = "offshore_only"
+    MODERATE = "moderate"
+    ANY = "any"
+
+
+class TimeOfDay(enum.Enum):
+    MORNING = "morning"
+    AFTERNOON = "afternoon"
+    EVENING = "evening"
+    ANY = "any"
+
+
+class CrowdTolerance(enum.Enum):
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
 
 
 class UserProfile(BaseModel):
@@ -15,28 +57,33 @@ class UserProfile(BaseModel):
     - Preferred wave characteristics (size, period, type)
     - Skill level
     - Wind tolerance
-    - Preferred locations (beaches)
+    - Time of day preference
+    - Crowd tolerance
+    - Water temperature preference
     """
     
     __tablename__ = "user_profiles"
     
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
     
-    # Surf style preferences
-    surf_style = Column(String(50), default="shortboard", nullable=False)  # shortboard, longboard, bodyboard, etc.
-    skill_level = Column(String(50), default="intermediate", nullable=False)  # beginner, intermediate, advanced, expert
+    # Main preferences (using Enums)
+    surf_style = Column(SQLEnum(SurfStyle), default=SurfStyle.SURF, nullable=False)
+    skill_level = Column(SQLEnum(SkillLevel), default=SkillLevel.INTERMEDIATE, nullable=False)
+    preferred_wave = Column(SQLEnum(PreferredWave), default=PreferredWave.MEDIUM, nullable=False)
+    wind_tolerance = Column(SQLEnum(WindTolerance), default=WindTolerance.MODERATE, nullable=False)
     
-    # Wave preferences (numeric ranges for personalization)
+    # Numeric wave height limits (for flexibility)
     min_wave_height = Column(Float, default=0.5, nullable=False)  # meters
     max_wave_height = Column(Float, default=3.0, nullable=False)  # meters
-    preferred_period = Column(String(50), default="medium", nullable=False)  # short, medium, long
-    
-    # Wind tolerance (degrees from shore normal)
-    wind_tolerance = Column(String(50), default="moderate", nullable=False)  # weak, moderate, strong
     max_wind_speed = Column(Float, default=15.0, nullable=False)  # m/s
     
-    # Additional preferences
-    preferred_wave_type = Column(String(100), default="beach break", nullable=False)  # beach break, reef break, point break
+    # New preferences
+    preferred_time_of_day = Column(SQLEnum(TimeOfDay), default=TimeOfDay.ANY, nullable=False)
+    crowd_tolerance = Column(SQLEnum(CrowdTolerance), default=CrowdTolerance.MODERATE, nullable=False)
+    preferred_wave_type = Column(String(100), default="beach break", nullable=False)  # beach/reef/point
+    
+    # Water temperature (optional - below this needs wetsuit)
+    min_water_temperature = Column(Float, nullable=True)  # Celsius
     
     # Relationship
     user = relationship("User", back_populates="profile", foreign_keys=[user_id])
@@ -47,4 +94,4 @@ class UserProfile(BaseModel):
     )
     
     def __repr__(self):
-        return f"<UserProfile user_id={self.user_id} level={self.skill_level}>"
+        return f"<UserProfile user_id={self.user_id} level={self.skill_level.value}>"

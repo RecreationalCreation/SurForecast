@@ -1,7 +1,10 @@
 import pytest
 import httpx
 from datetime import datetime, timezone, timedelta
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
 
+from app.database import Base
 from app.services.forecastService import ForecastService
 
 # ============================================================================
@@ -827,6 +830,34 @@ def forecast_service():
         end=datetime(2025, 10, 28, 19, 0, 0, tzinfo=timezone.utc),
         beach_facing_azimuth=203.24,
     )
+
+
+@pytest.fixture
+async def db_session():
+    """
+    Provides an AsyncSession for database tests.
+    Uses SQLite in-memory database for fast, isolated tests.
+    """
+    # Create in-memory SQLite database
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        echo=False,
+    )
+    
+    # Create all tables
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    
+    # Create session
+    async_session = sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
+    
+    async with async_session() as session:
+        yield session
+    
+    # Cleanup
+    await engine.dispose()
 
 
 @pytest.fixture

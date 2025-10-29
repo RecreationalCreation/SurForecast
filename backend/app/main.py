@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import forecastApi as forecast_router
 from app.api import beachOrientationApi as beach_router
+from app.api import personalizationApi as personalization_router
 from app.database import init_db, close_db, get_session
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ app = FastAPI(
 
 app.include_router(forecast_router.router)
 app.include_router(beach_router.router)
+app.include_router(personalization_router.router)
 
 app.add_middleware(
     CORSMiddleware,

@@ -15,7 +15,11 @@ class Beach(BaseModel):
     - Geographic coordinates (lat, lon)
     - Beach name and metadata
     - Calculated beach facing azimuth (0-360°)
-    - Country/region information (for future filtering)
+    - Country/region information (for filtering)
+    
+    Relationships:
+    - forecasts: Historical forecasts for this beach
+    - favorited_by: Users who have marked this beach as favorite
     """
     
     __tablename__ = "beaches"
@@ -36,9 +40,15 @@ class Beach(BaseModel):
     description = Column(Text, nullable=True)
     external_id = Column(String(100), nullable=True, index=True)  # Nominatim or custom ID
     
-    # Forecast relationship
+    # Relationships
     forecasts = relationship(
         "Forecast",
+        back_populates="beach",
+        cascade="all, delete-orphan",
+    )
+    
+    favorited_by = relationship(
+        "FavoriteBeach",
         back_populates="beach",
         cascade="all, delete-orphan",
     )
