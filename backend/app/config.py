@@ -13,6 +13,35 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    # ============================================================================
+    # DATABASE SETTINGS
+    # ============================================================================
+    database_url: str = Field(
+        "postgresql+asyncpg://surforecast:surforecast_dev@localhost:5432/surforecast_db",
+        description="Async PostgreSQL connection string (postgresql+asyncpg://user:pass@host:port/db)",
+        json_schema_extra={"env": "DATABASE_URL"}
+    )
+    db_echo: bool = Field(
+        False,
+        description="Echo SQL queries to log (DEBUG mode)",
+        json_schema_extra={"env": "DB_ECHO"}
+    )
+    db_pool_size: int = Field(
+        5,
+        description="SQLAlchemy connection pool size",
+        json_schema_extra={"env": "DB_POOL_SIZE"}
+    )
+    db_max_overflow: int = Field(
+        10,
+        description="SQLAlchemy pool overflow size (extra connections)",
+        json_schema_extra={"env": "DB_MAX_OVERFLOW"}
+    )
+    db_pool_recycle: int = Field(
+        3600,
+        description="Recycle connections after N seconds (handles DB timeout)",
+        json_schema_extra={"env": "DB_POOL_RECYCLE"}
+    )
+
     # Stormglass / upstream
     stormglass_url: str = Field(
         "https://api.stormglass.io/v2/weather/point",
