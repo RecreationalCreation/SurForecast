@@ -15,7 +15,7 @@ COPY app /app/app
 RUN python -m venv /opt/venv && \
     /opt/venv/bin/pip install --upgrade pip && \
     /opt/venv/bin/pip install --no-cache-dir build wheel && \
-    /opt/venv/bin/pip install --no-cache-dir . && \
+    /opt/venv/bin/pip install -v . && \
     rm -rf /root/.cache/pip
 
 # Ensure runtime PATH uses the venv

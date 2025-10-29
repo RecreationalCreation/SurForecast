@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 from sqlalchemy.orm import declarative_base
-from sqlalchemy.pool import NullPool, QueuePool
+from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
 
@@ -46,23 +46,20 @@ async def init_db() -> None:
     # Configure pool based on environment
     # Use NullPool for SQLite (testing), QueuePool for PostgreSQL (production)
     if "sqlite" in database_url:
-        pool_class = NullPool
-        pool_kwargs = {}
+        _engine = create_async_engine(
+            database_url,
+            echo=settings.db_echo,
+            poolclass=NullPool,
+        )
     else:
-        pool_class = QueuePool
-        pool_kwargs = {
-            "pool_size": settings.db_pool_size,
-            "max_overflow": settings.db_max_overflow,
-            "pool_recycle": settings.db_pool_recycle,
-            "pool_pre_ping": True,  # Test connections before using
-        }
-    
-    _engine = create_async_engine(
-        database_url,
-        echo=settings.db_echo,
-        pool_class=pool_class,
-        **pool_kwargs,
-    )
+        _engine = create_async_engine(
+            database_url,
+            echo=settings.db_echo,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_recycle=settings.db_pool_recycle,
+            pool_pre_ping=True,  # Test connections before using
+        )
     
     _AsyncSessionLocal = async_sessionmaker(
         _engine,
