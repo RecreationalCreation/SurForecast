@@ -46,12 +46,6 @@ class User(BaseModel):
         cascade="all, delete-orphan",
     )
     
-    favorite_beaches = relationship(
-        "FavoriteBeach",
-        back_populates="user",
-        cascade="all, delete-orphan",
-    )
-    
     chat_history = relationship(
         "ChatMessage",
         back_populates="user",

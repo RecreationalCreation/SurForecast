@@ -37,7 +37,7 @@ class ChatMessage(BaseModel):
     
     # Array of forecast IDs used for this response
     # JSON format: [123, 456, 789]
-    # Using JSON (not JSONB) for SQLite compatibility; PostgreSQL will use JSONB
+    # PostgreSQL uses JSON type with good performance
     forecast_ids = Column(JSON, nullable=True)
     
     # Metadata

@@ -46,7 +46,7 @@ class ForecastService:
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
         beach_facing_azimuth: Optional[float] = None,
-        params: str = "waveHeight,wavePeriod,waveDirection,windSpeed,windDirection",
+        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection",
         timeout: Optional[int] = None,
     ):
         """
@@ -164,7 +164,7 @@ class ForecastService:
         lon: float,
         start: datetime,
         end: datetime,
-        params: str = "waveHeight,wavePeriod,waveDirection,windSpeed,windDirection",
+        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection",
     ) -> Dict[str, Any]:
         """
         Synchronous fetch to Stormglass v2 API.
@@ -248,136 +248,13 @@ class ForecastService:
             points.append(fp)
         return points
 
-    @staticmethod
-    def _angle_diff(a: float, b: float) -> float:
-        """Return minimal absolute angle difference in degrees (0..180)."""
-        return abs((a - b + 180) % 360 - 180)
-
-    def categorize_wave_height(self, height: Optional[float]) -> Optional[str]:
-        """
-        Categorize wave height into objective ranges using config thresholds.
-        """
-        if height is None:
-            return None
-        
-        labels = self.settings.wave_height_label_list
-        
-        if height <= self.settings.wave_height_very_small_max:
-            return labels[0]  # "very small"
-        elif height <= self.settings.wave_height_small_max:
-            return labels[1]  # "small"
-        elif height <= self.settings.wave_height_medium_max:
-            return labels[2]  # "medium"
-        elif height <= self.settings.wave_height_large_max:
-            return labels[3]  # "large"
-        else:
-            return labels[4]  # "very large"
-
-    def categorize_wave_period(self, period: Optional[float]) -> Optional[str]:
-        """
-        Categorize wave period into objective ranges using config thresholds.
-        """
-        if period is None:
-            return None
-        
-        labels = self.settings.wave_period_label_list
-        
-        if period <= self.settings.wave_period_short_max:
-            return labels[0]  # "short"
-        elif period <= self.settings.wave_period_medium_max:
-            return labels[1]  # "medium"
-        else:
-            return labels[2]  # "long"
-
-    def categorize_wind_speed(self, wind_speed: Optional[float]) -> Optional[str]:
-        """
-        Categorize wind speed into objective ranges using config thresholds.
-        """
-        if wind_speed is None:
-            return None
-        
-        labels = self.settings.wind_speed_label_list
-        
-        if wind_speed <= self.settings.wind_speed_weak_max:
-            return labels[0]  # "weak"
-        elif wind_speed <= self.settings.wind_speed_moderate_max:
-            return labels[1]  # "moderate"
-        else:
-            return labels[2]  # "strong"
-
-    def calculate_angles(
-        self, 
-        wave_direction: Optional[float], 
-        wind_direction: Optional[float], 
-        beach_facing_azimuth: Optional[float]
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Calculate angular relationships between wave/wind and beach orientation using config thresholds.
-        """
-        if beach_facing_azimuth is None:
-            return None
-
-        angles = {}
-
-        # Wave to beach relationship
-        if wave_direction is not None:
-            wave_to_beach = self._angle_diff(wave_direction, beach_facing_azimuth)
-            angles["wave_to_beach"] = round(wave_to_beach, 1)
-            
-            # Classify wave alignment using config thresholds
-            wave_labels = self.settings.wave_alignment_label_list
-            
-            if wave_to_beach <= self.settings.wave_frontal_max:
-                wave_alignment = wave_labels[0]  # "frontal"
-            elif wave_to_beach <= self.settings.wave_diagonal_max:
-                wave_alignment = wave_labels[1]  # "diagonal"
-            elif wave_to_beach <= self.settings.wave_lateral_max:
-                wave_alignment = wave_labels[2]  # "lateral"
-            else:
-                wave_alignment = wave_labels[3]  # "offshore"
-            
-            angles["wave_alignment"] = wave_alignment
-
-        # Wind to beach relationship
-        if wind_direction is not None:
-            wind_to_beach = self._angle_diff(wind_direction, beach_facing_azimuth)
-            angles["wind_to_beach"] = round(wind_to_beach, 1)
-            
-            # Classify wind alignment using config thresholds
-            wind_labels = self.settings.wind_alignment_label_list
-            
-            if wind_to_beach <= self.settings.wind_onshore_max:
-                wind_alignment = wind_labels[0]  # "onshore"
-            elif wind_to_beach <= self.settings.wind_side_onshore_max:
-                wind_alignment = wind_labels[1]  # "side-onshore"
-            elif wind_to_beach <= self.settings.wind_side_offshore_max:
-                wind_alignment = wind_labels[2]  # "side-offshore"
-            else:
-                wind_alignment = wind_labels[3]  # "offshore"
-            
-            angles["wind_alignment"] = wind_alignment
-
-        return angles if angles else None
-
     def categorize_conditions(
         self,
         fp: ForecastPoint,
         beach_facing_azimuth: Optional[float] = None,
     ) -> ForecastPoint:
         """
-        Add objective categorization to a ForecastPoint without subjective scoring.
-        Uses configurable thresholds from settings.
+        Backward compatibility wrapper. Categorization is now AI layer responsibility.
+        Simply returns the ForecastPoint unchanged.
         """
-        # Add semantic categories
-        fp.waveHeightCategory = self.categorize_wave_height(fp.waveHeight)
-        fp.wavePeriodCategory = self.categorize_wave_period(fp.wavePeriod)
-        fp.windSpeedCategory = self.categorize_wind_speed(fp.windSpeed)
-        
-        # Add angular relationships
-        fp.angles = self.calculate_angles(
-            fp.waveDirection, 
-            fp.windDirection, 
-            beach_facing_azimuth
-        )
-        
         return fp

@@ -17,8 +17,6 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 from sqlalchemy.orm import declarative_base
-from sqlalchemy.pool import NullPool
-
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -35,31 +33,25 @@ async def init_db() -> None:
     """
     Initialize database engine and session factory at application startup.
     Should be called once in app.on_event("startup").
+    
+    Uses PostgreSQL with asyncpg driver via DATABASE_URL environment variable.
     """
     global _engine, _AsyncSessionLocal
     
     settings = get_settings()
     database_url = settings.database_url
     
-    logger.info(f"Initializing database: {database_url.split('@')[1] if '@' in database_url else 'sqlite'}")
+    logger.info(f"Initializing PostgreSQL database...")
     
-    # Configure pool based on environment
-    # Use NullPool for SQLite (testing), QueuePool for PostgreSQL (production)
-    if "sqlite" in database_url:
-        _engine = create_async_engine(
-            database_url,
-            echo=settings.db_echo,
-            poolclass=NullPool,
-        )
-    else:
-        _engine = create_async_engine(
-            database_url,
-            echo=settings.db_echo,
-            pool_size=settings.db_pool_size,
-            max_overflow=settings.db_max_overflow,
-            pool_recycle=settings.db_pool_recycle,
-            pool_pre_ping=True,  # Test connections before using
-        )
+    # PostgreSQL with asyncpg driver
+    _engine = create_async_engine(
+        database_url,
+        echo=settings.db_echo,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_recycle=settings.db_pool_recycle,
+        pool_pre_ping=True,  # Test connections before using
+    )
     
     _AsyncSessionLocal = async_sessionmaker(
         _engine,

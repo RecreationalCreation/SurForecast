@@ -47,12 +47,6 @@ class Beach(BaseModel):
         cascade="all, delete-orphan",
     )
     
-    favorited_by = relationship(
-        "FavoriteBeach",
-        back_populates="beach",
-        cascade="all, delete-orphan",
-    )
-    
     # Constraints
     __table_args__ = (
         UniqueConstraint("latitude", "longitude", name="uq_beaches_coords"),

@@ -3,6 +3,7 @@ import httpx
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
+import os
 
 from app.database import Base
 from app.services.forecastService import ForecastService
@@ -832,32 +833,7 @@ def forecast_service():
     )
 
 
-@pytest.fixture
-async def db_session():
-    """
-    Provides an AsyncSession for database tests.
-    Uses SQLite in-memory database for fast, isolated tests.
-    """
-    # Create in-memory SQLite database
-    engine = create_async_engine(
-        "sqlite+aiosqlite:///:memory:",
-        echo=False,
-    )
-    
-    # Create all tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    # Create session
-    async_session = sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False
-    )
-    
-    async with async_session() as session:
-        yield session
-    
-    # Cleanup
-    await engine.dispose()
+
 
 
 @pytest.fixture
@@ -869,6 +845,67 @@ def patch_httpx_sync_get(monkeypatch):
     def _patcher(factory):
         monkeypatch.setattr(httpx.Client, "get", factory())
     return _patcher
+
+
+# ============================================================================
+# ASYNC DATABASE FIXTURE - PostgreSQL for Testing
+# ============================================================================
+
+@pytest.fixture
+async def async_db_session():
+    """
+    Provides an async SQLAlchemy session for async database tests.
+    Uses a PostgreSQL test database from environment variables.
+    Creates schema, cleans up after each test.
+    
+    Expected environment variables:
+    - TEST_DB_USER (default: surforecast)
+    - TEST_DB_PASSWORD (default: surforecast_dev)
+    - TEST_DB_HOST (default: localhost)
+    - TEST_DB_PORT (default: 5432)
+    - TEST_DB_NAME (default: surforecast_test_db)
+    """
+    # Get PostgreSQL connection details from environment
+    db_user = os.getenv("TEST_DB_USER", "surforecast")
+    db_password = os.getenv("TEST_DB_PASSWORD", "surforecast_dev")
+    db_host = os.getenv("TEST_DB_HOST", "localhost")
+    db_port = os.getenv("TEST_DB_PORT", "5432")
+    db_name = os.getenv("TEST_DB_NAME", "surforecast_test_db")
+    
+    # Construct PostgreSQL URL
+    test_database_url = f"postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}"
+    
+    # Create engine for test database
+    engine = create_async_engine(
+        test_database_url,
+        echo=False,
+        future=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_pre_ping=True,
+    )
+    
+    # Create all tables
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    
+    # Create async session factory
+    async_session_factory = sessionmaker(
+        engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        future=True,
+    )
+    
+    # Create session instance
+    async with async_session_factory() as session:
+        yield session
+    
+    # Cleanup: drop all tables and dispose engine
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+    
+    await engine.dispose()
 
 
 # ============================================================================

@@ -26,7 +26,7 @@ def upgrade() -> None:
     sa.Column('message', sa.Text(), nullable=False),
     sa.Column('response', sa.Text(), nullable=False),
     sa.Column('beach_id', sa.Integer(), nullable=True),
-    sa.Column('forecast_ids', sa.JSON(), nullable=True),  # Use JSON for SQLite compatibility
+    sa.Column('forecast_ids', sa.JSON(), nullable=True),  # JSON for PostgreSQL
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('response_time_ms', sa.Integer(), nullable=True),
     sa.Column('id', sa.Integer(), nullable=False),
@@ -74,7 +74,7 @@ def upgrade() -> None:
     sa.Column('forecast_id', sa.Integer(), nullable=False),
     sa.Column('personalized_score', sa.Float(), nullable=False),
     sa.Column('personalization_factor', sa.Float(), nullable=False),
-    sa.Column('score_breakdown', sa.JSON(), nullable=True),  # Use JSON for SQLite compatibility
+    sa.Column('score_breakdown', sa.JSON(), nullable=True),  # JSON for PostgreSQL
     sa.Column('calculated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
@@ -106,9 +106,7 @@ def upgrade() -> None:
     op.create_index('idx_forecasts_valid_at', 'forecasts', ['valid_at'], unique=False)
     op.drop_column('forecasts', 'final_score')
     op.drop_column('forecasts', 'personalization_factor')
-    # Note: For SQLite, enum conversions are not supported via ALTER TABLE
-    # The enum columns will be created in new installations via the models
-    # For existing SQLite DBs, string columns will be reused until next full migration
+    # PostgreSQL automatically handles enum conversions via ALTER TABLE
     op.add_column('user_profiles', sa.Column('preferred_wave', sa.String(20), server_default='MEDIUM', nullable=False))
     op.add_column('user_profiles', sa.Column('preferred_time_of_day', sa.String(20), server_default='ANY', nullable=False))
     op.add_column('user_profiles', sa.Column('crowd_tolerance', sa.String(20), server_default='MODERATE', nullable=False))

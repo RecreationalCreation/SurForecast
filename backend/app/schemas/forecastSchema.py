@@ -6,26 +6,42 @@ from pydantic import BaseModel, Field
 
 class ForecastPoint(BaseModel):
     """
-    Represents a forecast point with multi-source numerical data and descriptive categories.
-    Each parameter can contain values from multiple sources (dwd, meteo, noaa, sg, ecmwf, ecmwf:aifs).
+    Represents a persisted forecast point with raw numerical data from Stormglass.
+    
+    Contains:
+    - Temporal: time, valid_at, forecast_time
+    - Wave data: waveHeight, wavePeriod, waveDirection, swell*
+    - Wind data: windSpeed, windDirection
+    - Temperature: water and air temperature
+    - Metadata: source, is_persistent
+    
+    Note: No scoring, categorization, or personalization fields.
+    Those are handled by the AI model layer.
     """
     time: datetime
     
-    # Original numerical data with multiple sources
-    # Each field is extracted using preferred source priority (noaa > meteo > sg > others)
+    # Temporal
+    valid_at: Optional[datetime] = None
+    forecast_time: Optional[datetime] = None
+    
+    # Source metadata
+    source: Optional[str] = None
+    is_persistent: Optional[bool] = False
+    
+    # Raw numerical data from Stormglass
     waveHeight: Optional[float] = None
     wavePeriod: Optional[float] = None
     waveDirection: Optional[float] = None
+    
+    swellHeight: Optional[float] = None
+    swellPeriod: Optional[float] = None
+    swellDirection: Optional[float] = None
+    
     windSpeed: Optional[float] = None
     windDirection: Optional[float] = None
     
-    # Descriptive categories
-    waveHeightCategory: Optional[str] = None
-    wavePeriodCategory: Optional[str] = None
-    windSpeedCategory: Optional[str] = None
-    
-    # Angular information (relationship to beach)
-    angles: Optional[Dict[str, Any]] = None
+    waterTemperature: Optional[float] = None
+    airTemperature: Optional[float] = None
 
 
 class ForecastRequest(BaseModel):

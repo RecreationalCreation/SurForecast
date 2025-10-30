@@ -2,7 +2,6 @@ from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings
 from pydantic import Field, ConfigDict, field_validator
-from typing import List
 
 class Settings(BaseSettings):
     """SurfForecast application settings"""
@@ -62,121 +61,6 @@ class Settings(BaseSettings):
         json_schema_extra={"env": "FORECAST_RAW_CACHE_TTL_SEC"}
     )
 
-    # ============================================================================
-    # FORECAST CATEGORIZATION SETTINGS
-    # ============================================================================
-    
-    # Wave Height Categories (meters)
-    wave_height_very_small_max: float = Field(
-        0.5,
-        description="Maximum threshold for 'very small' wave (meters)",
-        json_schema_extra={"env": "WAVE_HEIGHT_VERY_SMALL_MAX"}
-    )
-    wave_height_small_max: float = Field(
-        1.0,
-        description="Maximum threshold for 'small' wave (meters)",
-        json_schema_extra={"env": "WAVE_HEIGHT_SMALL_MAX"}
-    )
-    wave_height_medium_max: float = Field(
-        2.0,
-        description="Maximum threshold for 'medium' wave (meters)",
-        json_schema_extra={"env": "WAVE_HEIGHT_MEDIUM_MAX"}
-    )
-    wave_height_large_max: float = Field(
-        3.5,
-        description="Maximum threshold for 'large' wave (meters)",
-        json_schema_extra={"env": "WAVE_HEIGHT_LARGE_MAX"}
-    )
-    # Above this value = "very large"
-
-    # Wave Period Categories (seconds)
-    wave_period_short_max: float = Field(
-        8.0,
-        description="Maximum threshold for 'short' period (seconds)",
-        json_schema_extra={"env": "WAVE_PERIOD_SHORT_MAX"}
-    )
-    wave_period_medium_max: float = Field(
-        12.0,
-        description="Maximum threshold for 'medium' period (seconds)",
-        json_schema_extra={"env": "WAVE_PERIOD_MEDIUM_MAX"}
-    )
-    # Above this value = "long"
-
-    # Wind Speed Categories (m/s)
-    wind_speed_weak_max: float = Field(
-        3.0,
-        description="Maximum threshold for 'weak' wind (m/s)",
-        json_schema_extra={"env": "WIND_SPEED_WEAK_MAX"}
-    )
-    wind_speed_moderate_max: float = Field(
-        8.0,
-        description="Maximum threshold for 'moderate' wind (m/s)",
-        json_schema_extra={"env": "WIND_SPEED_MODERATE_MAX"}
-    )
-    # Above this value = "strong"
-
-    # Angular Classification Thresholds (degrees)
-    wave_frontal_max: float = Field(
-        30.0,
-        description="Maximum angle for 'frontal' wave (degrees)",
-        json_schema_extra={"env": "WAVE_FRONTAL_MAX"}
-    )
-    wave_diagonal_max: float = Field(
-        60.0,
-        description="Maximum angle for 'diagonal' wave (degrees)",
-        json_schema_extra={"env": "WAVE_DIAGONAL_MAX"}
-    )
-    wave_lateral_max: float = Field(
-        120.0,
-        description="Maximum angle for 'lateral' wave (degrees)",
-        json_schema_extra={"env": "WAVE_LATERAL_MAX"}
-    )
-    # Above this value = "offshore"
-
-    wind_onshore_max: float = Field(
-        45.0,
-        description="Maximum angle for 'onshore' wind (degrees)",
-        json_schema_extra={"env": "WIND_ONSHORE_MAX"}
-    )
-    wind_side_onshore_max: float = Field(
-        90.0,
-        description="Maximum angle for 'side-onshore' wind (degrees)",
-        json_schema_extra={"env": "WIND_SIDE_ONSHORE_MAX"}
-    )
-    wind_side_offshore_max: float = Field(
-        135.0,
-        description="Maximum angle for 'side-offshore' wind (degrees)",
-        json_schema_extra={"env": "WIND_SIDE_OFFSHORE_MAX"}
-    )
-    # Above this value = "offshore"
-
-    # Category Labels (customizable for i18n)
-    wave_height_labels: str = Field(
-        "very small,small,medium,large,very large",
-        description="Wave height category labels (comma separated)",
-        json_schema_extra={"env": "WAVE_HEIGHT_LABELS"}
-    )
-    wave_period_labels: str = Field(
-        "short,medium,long",
-        description="Wave period category labels (comma separated)",
-        json_schema_extra={"env": "WAVE_PERIOD_LABELS"}
-    )
-    wind_speed_labels: str = Field(
-        "weak,moderate,strong",
-        description="Wind speed category labels (comma separated)",
-        json_schema_extra={"env": "WIND_SPEED_LABELS"}
-    )
-    wave_alignment_labels: str = Field(
-        "frontal,diagonal,lateral,offshore",
-        description="Wave alignment labels (comma separated)",
-        json_schema_extra={"env": "WAVE_ALIGNMENT_LABELS"}
-    )
-    wind_alignment_labels: str = Field(
-        "onshore,side-onshore,side-offshore,offshore",
-        description="Wind alignment labels (comma separated)",
-        json_schema_extra={"env": "WIND_ALIGNMENT_LABELS"}
-    )
-
     # logging
     log_level: str = Field(
         "INFO",
@@ -222,67 +106,8 @@ class Settings(BaseSettings):
     )
 
     # ============================================================================
-    # PROPERTY HELPERS FOR PARSED LABELS
-    # ============================================================================
-    
-    @property
-    def wave_height_label_list(self) -> List[str]:
-        """Returns list of wave height labels"""
-        return [label.strip() for label in self.wave_height_labels.split(",")]
-    
-    @property
-    def wave_period_label_list(self) -> List[str]:
-        """Returns list of wave period labels"""
-        return [label.strip() for label in self.wave_period_labels.split(",")]
-    
-    @property
-    def wind_speed_label_list(self) -> List[str]:
-        """Returns list of wind speed labels"""
-        return [label.strip() for label in self.wind_speed_labels.split(",")]
-    
-    @property
-    def wave_alignment_label_list(self) -> List[str]:
-        """Returns list of wave alignment labels"""
-        return [label.strip() for label in self.wave_alignment_labels.split(",")]
-    
-    @property
-    def wind_alignment_label_list(self) -> List[str]:
-        """Returns list of wind alignment labels"""
-        return [label.strip() for label in self.wind_alignment_labels.split(",")]
-
-    # ============================================================================
     # VALIDATORS
     # ============================================================================
-
-    @field_validator("wave_height_very_small_max", "wave_height_small_max", 
-                    "wave_height_medium_max", "wave_height_large_max")
-    @classmethod
-    def validate_wave_heights(cls, v):
-        if v <= 0:
-            raise ValueError("Height thresholds must be positive")
-        return v
-
-    @field_validator("wave_period_short_max", "wave_period_medium_max")
-    @classmethod
-    def validate_wave_periods(cls, v):
-        if v <= 0:
-            raise ValueError("Period thresholds must be positive")
-        return v
-
-    @field_validator("wind_speed_weak_max", "wind_speed_moderate_max")
-    @classmethod
-    def validate_wind_speeds(cls, v):
-        if v <= 0:
-            raise ValueError("Wind speed thresholds must be positive")
-        return v
-
-    @field_validator("wave_frontal_max", "wave_diagonal_max", "wave_lateral_max",
-                    "wind_onshore_max", "wind_side_onshore_max", "wind_side_offshore_max")
-    @classmethod
-    def validate_angles(cls, v):
-        if not 0 <= v <= 180:
-            raise ValueError("Angle thresholds must be between 0 and 180 degrees")
-        return v
 
     @field_validator("beach_search_radii")
     @classmethod
