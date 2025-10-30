@@ -1,3 +1,4 @@
+````markdown
 # 🔧 Como Aplicar Migrations ao Supabase
 
 Como houve problemas de conectividade entre Windows e Supabase, você precisará aplicar as migrations **manualmente** via painel Supabase.
@@ -67,3 +68,5 @@ Após confirmar que as migrations foram aplicadas:
 ---
 
 **Precisa de ajuda?** Me chama!
+
+````

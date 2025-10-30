@@ -1,3 +1,4 @@
+````markdown
 # ✅ CHECKLIST - MIGRAÇÃO SUPABASE CONCLUÍDA
 
 ## 📋 Status Geral
@@ -124,3 +125,5 @@ curl http://localhost:8000/health
 Data: 30 de outubro de 2025  
 Tempo: ~2 horas  
 Status: ✅ Pronto para Produção
+
+````

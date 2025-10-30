@@ -1,3 +1,4 @@
+````markdown
 # 🚀 Migração Supabase - CONCLUÍDA!
 
 **Data:** 30 de outubro de 2025  
@@ -137,3 +138,5 @@ Se algo der errado:
 ---
 
 **Migração concluída com sucesso! 🚀**
+
+````
