@@ -1,38 +1,14 @@
 services:
-  postgres:
-    image: postgres:15-alpine
-    container_name: surforecast-postgres
-    environment:
-      POSTGRES_USER: ${DB_USER:-surforecast}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-surforecast_dev}
-      POSTGRES_DB: ${DB_NAME:-surforecast_db}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-surforecast}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - surforecast
-
   backend:
     build: ./backend
     container_name: surfforecast-backend
     env_file: .env
-    environment:
-      # PostgreSQL connection for production
-      DATABASE_URL: postgresql+asyncpg://${DB_USER:-surforecast}:${DB_PASSWORD:-surforecast_dev}@postgres:5432/${DB_NAME:-surforecast_db}
+    # Use DATABASE_URL from .env (pointing to Supabase)
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 15s
@@ -58,8 +34,7 @@ services:
     networks:
       - surforecast
 
-volumes:
-  postgres_data:
+volumes: {}
 
 networks:
   surforecast:
