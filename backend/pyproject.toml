@@ -26,6 +26,9 @@ dependencies = [
   # Supabase (Database + API)
   "supabase==2.4.2",
   "gotrue==2.12.4",
+  
+  # Database
+  "psycopg2-binary==2.9.9",
 ]
 
 [project.optional-dependencies]
