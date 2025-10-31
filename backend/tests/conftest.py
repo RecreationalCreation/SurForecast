@@ -1,12 +1,11 @@
 import pytest
 import httpx
 from datetime import datetime, timezone, timedelta
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from unittest.mock import Mock, AsyncMock, patch
 import os
 
-from app.database import Base
 from app.services.forecastService import ForecastService
+from app.services.supabase_client import SupabaseClient
 
 # ============================================================================
 # SHARED MOCK RESPONSES
@@ -848,64 +847,65 @@ def patch_httpx_sync_get(monkeypatch):
 
 
 # ============================================================================
-# ASYNC DATABASE FIXTURE - PostgreSQL for Testing
+# SUPABASE CLIENT FIXTURES
 # ============================================================================
 
 @pytest.fixture
-async def async_db_session():
+def mock_supabase_client():
     """
-    Provides an async SQLAlchemy session for async database tests.
-    Uses a PostgreSQL test database from environment variables.
-    Creates schema, cleans up after each test.
-    
-    Expected environment variables:
-    - TEST_DB_USER (default: surforecast)
-    - TEST_DB_PASSWORD (default: surforecast_dev)
-    - TEST_DB_HOST (default: localhost)
-    - TEST_DB_PORT (default: 5432)
-    - TEST_DB_NAME (default: surforecast_test_db)
+    Provides a mocked SupabaseClient for testing without connecting to Supabase.
+    All database operations return mock data.
     """
-    # Get PostgreSQL connection details from environment
-    db_user = os.getenv("TEST_DB_USER", "surforecast")
-    db_password = os.getenv("TEST_DB_PASSWORD", "surforecast_dev")
-    db_host = os.getenv("TEST_DB_HOST", "localhost")
-    db_port = os.getenv("TEST_DB_PORT", "5432")
-    db_name = os.getenv("TEST_DB_NAME", "surforecast_test_db")
+    client = Mock(spec=SupabaseClient)
     
-    # Construct PostgreSQL URL
-    test_database_url = f"postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}"
+    # Mock methods for beaches
+    client.get_beaches = AsyncMock(return_value=[
+        {
+            "id": "beach_1",
+            "name": "Costa da Caparica",
+            "latitude": 38.67943,
+            "longitude": -9.33525,
+            "orientation": 203.24,
+        }
+    ])
     
-    # Create engine for test database
-    engine = create_async_engine(
-        test_database_url,
-        echo=False,
-        future=True,
-        pool_size=5,
-        max_overflow=10,
-        pool_pre_ping=True,
+    # Mock methods for forecasts
+    client.get_forecasts = AsyncMock(return_value=[
+        {
+            "id": "forecast_1",
+            "beach_id": "beach_1",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "wave_height": 1.5,
+        }
+    ])
+    
+    # Mock methods for users
+    client.get_user = AsyncMock(return_value={
+        "id": "user_1",
+        "email": "test@example.com",
+    })
+    
+    # Mock methods for preferences
+    client.get_user_preferences = AsyncMock(return_value={
+        "user_id": "user_1",
+        "preferred_beaches": ["beach_1"],
+    })
+    
+    return client
+
+
+@pytest.fixture
+def supabase_client_in_mock_mode():
+    """
+    Provides a real SupabaseClient instance configured in mock mode.
+    All database operations return mock data without connecting to Supabase.
+    """
+    client = SupabaseClient(
+        supabase_url="https://mock.supabase.co",
+        supabase_key="mock_key",
+        use_mock_mode=True,
     )
-    
-    # Create all tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    # Create async session factory
-    async_session_factory = sessionmaker(
-        engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-        future=True,
-    )
-    
-    # Create session instance
-    async with async_session_factory() as session:
-        yield session
-    
-    # Cleanup: drop all tables and dispose engine
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-    
-    await engine.dispose()
+    return client
 
 
 # ============================================================================

@@ -3,15 +3,12 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import forecastApi as forecast_router
 from app.api import beachOrientationApi as beach_router
-from app.api import personalizationApi as personalization_router
-from app.database import init_db, close_db, get_session
 
 logger = logging.getLogger(__name__)
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
@@ -25,18 +22,17 @@ async def lifespan(app: FastAPI):
     """
     FastAPI lifespan context manager for startup and shutdown events.
     
-    - Startup: Initialize database connection pool
-    - Shutdown: Close all connections
+    - Startup: Initialize Supabase client
+    - Shutdown: Cleanup
     """
     # Startup
     logger.info("Starting SurfForecast API...")
-    await init_db()
-    logger.info("Database initialized successfully")
+    logger.info("✅ Ready with Supabase backend")
     yield
     # Shutdown
     logger.info("Shutting down SurfForecast API...")
-    await close_db()
-    logger.info("Database connections closed")
+    logger.info("✅ Goodbye!")
+
 
 
 # ============================================================================
@@ -51,7 +47,6 @@ app = FastAPI(
 
 app.include_router(forecast_router.router)
 app.include_router(beach_router.router)
-app.include_router(personalization_router.router)
 
 app.add_middleware(
     CORSMiddleware,

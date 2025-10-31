@@ -1,35 +1,39 @@
 [project]
 name = "surforecast-backend"
-version = "0.1.0"
-description = "SurfForecast backend (FastAPI)"
+version = "0.2.0"
+description = "SurfForecast backend - Global deterministic surf forecasting (FastAPI + Supabase)"
 readme = "README.md"
 authors = [ { name = "pcp2003" } ]
 requires-python = ">=3.11"
 
-# Dependências principais derivadas do requirements.txt
+# Dependências principais - Supabase Migration
 dependencies = [
+  # Web Framework
   "fastapi==0.115.2",
   "uvicorn[standard]==0.32.0",
   "httpx==0.27.2",
+  
+  # Configuration & Validation
   "python-dotenv==1.0.1",
   "pydantic==2.9.2",
   "pydantic-settings==2.2.1",
+  
+  # Data Science & Geographic Processing
   "numpy==1.25.2",
   "shapely==2.0.1",
   "pyproj==3.6.0",
-  "sqlalchemy==2.0.23",
-  "alembic==1.13.1",
-  "psycopg2-binary==2.9.9",
-  "asyncpg==0.30.0",
-  "aiosqlite==0.21.0",
-  "greenlet==3.0.2",
+  
+  # Supabase (Database + API)
+  "supabase==2.4.2",
+  "gotrue==2.12.4",
 ]
 
 [project.optional-dependencies]
 dev = [
+  # Testing
   "pytest==8.3.3",
   "pytest-asyncio==0.22.0",
-  "pytest-postgresql==5.0.0",
+  "pytest-mock==3.12.0",
   "httpx==0.27.2",
 ]
 

@@ -13,32 +13,22 @@ class Settings(BaseSettings):
     )
 
     # ============================================================================
-    # DATABASE SETTINGS
+    # DATABASE SETTINGS (Supabase)
     # ============================================================================
-    database_url: str = Field(
-        "postgresql+asyncpg://surforecast:surforecast_dev@localhost:5432/surforecast_db",
-        description="Async PostgreSQL connection string (postgresql+asyncpg://user:pass@host:port/db)",
-        json_schema_extra={"env": "DATABASE_URL"}
+    supabase_url: str = Field(
+        ...,
+        description="Supabase project URL (https://xxxxx.supabase.co)",
+        json_schema_extra={"env": "SUPABASE_URL"}
     )
-    db_echo: bool = Field(
-        False,
-        description="Echo SQL queries to log (DEBUG mode)",
-        json_schema_extra={"env": "DB_ECHO"}
+    supabase_key: str = Field(
+        ...,
+        description="Supabase anon key (client-side public key)",
+        json_schema_extra={"env": "SUPABASE_KEY"}
     )
-    db_pool_size: int = Field(
-        5,
-        description="SQLAlchemy connection pool size",
-        json_schema_extra={"env": "DB_POOL_SIZE"}
-    )
-    db_max_overflow: int = Field(
-        10,
-        description="SQLAlchemy pool overflow size (extra connections)",
-        json_schema_extra={"env": "DB_MAX_OVERFLOW"}
-    )
-    db_pool_recycle: int = Field(
-        3600,
-        description="Recycle connections after N seconds (handles DB timeout)",
-        json_schema_extra={"env": "DB_POOL_RECYCLE"}
+    supabase_service_role_key: str | None = Field(
+        None,
+        description="Supabase service role key (server-side admin key, optional)",
+        json_schema_extra={"env": "SUPABASE_SERVICE_ROLE_KEY"}
     )
 
     # Stormglass / upstream
