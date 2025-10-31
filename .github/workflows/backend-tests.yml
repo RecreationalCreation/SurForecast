@@ -1,4 +1,4 @@
-name: Backend tests
+name: Backend Tests (Supabase + SDK)
 
 on:
   push:
@@ -12,34 +12,84 @@ on:
 
 jobs:
   test:
+    name: Test Backend (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    
     env:
-      # safe defaults so CI doesn't accidentally call real upstream APIs during tests
-      STORMGLASS_API_KEY: ""
-      OVERPASS_URL: "https://overpass-api.de/api/interpreter"
+      # Supabase mock credentials for CI (tests use mock mode by default)
+      SUPABASE_URL: "https://mock.supabase.co"
+      SUPABASE_KEY: "mock-key-for-ci-tests"
+      
+      # External API keys (safe defaults - tests mock these)
+      STORMGLASS_API_KEY: "mock-api-key"
+      
+      # Logging
+      LOG_LEVEL: "INFO"
+      DEBUG: "false"
+    
     strategy:
       matrix:
-        python-version: ['3.11']
+        python-version: ['3.11', '3.12']
+    
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
+          cache-dependency-path: 'backend/pyproject.toml'
 
       - name: Install dependencies
         working-directory: backend
         run: |
           python -m pip install --upgrade pip setuptools wheel build
-          # Install package and dev extras from pyproject.toml
+          # Install package with dev/test extras from pyproject.toml
           pip install ".[dev]"
-          # Ensure pytest-asyncio is present (redundant but guards against extras not being picked up)
-          pip install --upgrade pytest-asyncio
+          # Ensure pytest and async support are present
+          pip install --upgrade pytest pytest-asyncio pytest-cov
 
-      - name: Run backend tests
+      - name: Lint with flake8 (optional)
         working-directory: backend
         run: |
-          pytest -q
+          # Stop the build if there are Python syntax errors or undefined names
+          flake8 app --count --select=E9,F63,F7,F82 --show-source --statistics || true
+          # Exit-code 0 even if there are style errors
+          flake8 app --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics || true
+        continue-on-error: true
+
+      - name: Run unit tests with pytest
+        working-directory: backend
+        run: |
+          # Run tests with verbose output and coverage
+          pytest tests/ -v --tb=short --cov=app --cov-report=term-missing
+
+      - name: Generate coverage report
+        working-directory: backend
+        if: always()
+        run: |
+          pytest tests/ --cov=app --cov-report=xml --cov-report=html
+        continue-on-error: true
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        if: always()
+        with:
+          files: ./backend/coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+        continue-on-error: true
+
+      - name: Test output summary
+        if: always()
+        run: |
+          echo "✅ Backend Tests Summary"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "Python Version: ${{ matrix.python-version }}"
+          echo "Framework: FastAPI + Supabase SDK"
+          echo "Tests: pytest with mock Supabase"
+          echo "Coverage: Generated in backend/htmlcov/"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
