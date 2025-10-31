@@ -10,7 +10,7 @@ class ForecastPoint(BaseModel):
     
     Contains:
     - Temporal: time, valid_at, forecast_time
-    - Wave data: waveHeight, wavePeriod, waveDirection, swell*
+    - Wave data: waveHeight, wavePeriod, waveDirection
     - Wind data: windSpeed, windDirection
     - Temperature: water and air temperature
     - Metadata: source, is_persistent
@@ -20,28 +20,18 @@ class ForecastPoint(BaseModel):
     """
     time: datetime
     
-    # Temporal
-    valid_at: Optional[datetime] = None
-    forecast_time: Optional[datetime] = None
-    
     # Source metadata
     source: Optional[str] = None
-    is_persistent: Optional[bool] = False
     
     # Raw numerical data from Stormglass
     waveHeight: Optional[float] = None
     wavePeriod: Optional[float] = None
     waveDirection: Optional[float] = None
     
-    swellHeight: Optional[float] = None
-    swellPeriod: Optional[float] = None
-    swellDirection: Optional[float] = None
-    
     windSpeed: Optional[float] = None
     windDirection: Optional[float] = None
-    
+
     waterTemperature: Optional[float] = None
-    airTemperature: Optional[float] = None
 
 
 class ForecastRequest(BaseModel):

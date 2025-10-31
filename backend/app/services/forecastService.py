@@ -46,7 +46,7 @@ class ForecastService:
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
         beach_facing_azimuth: Optional[float] = None,
-        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection",
+        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection,waterTemperature",
         timeout: Optional[int] = None,
     ):
         """
@@ -119,12 +119,6 @@ class ForecastService:
         logger.info(f"Normalized {len(points)} forecast points")
         print(f"Normalized {len(points)} forecast points")
         
-        # Step 3: Categorize conditions for each point
-        categorized_points = [
-            self.categorize_conditions(p, self.beach_facing_azimuth)
-            for p in points
-        ]
-        
         # Step 4: Build metadata
         metadata = {
             "location": {"lat": self.lat, "lon": self.lon},
@@ -142,7 +136,6 @@ class ForecastService:
             debug_info = {
                 "raw_points_count": len(raw_data.get("hours", [])),
                 "normalized_points": len(points),
-                "categorized_points": len(categorized_points),
                 "request_params": self.params,
             }
         
@@ -150,7 +143,7 @@ class ForecastService:
         response = ForecastResponse(
             lat=self.lat,
             lon=self.lon,
-            points=categorized_points,
+            points=points,
             metadata=metadata,
             debug=debug_info,
         )
@@ -164,7 +157,7 @@ class ForecastService:
         lon: float,
         start: datetime,
         end: datetime,
-        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection",
+        params: str = "waveHeight,wavePeriod,windSpeed,windDirection,waveDirection,waterTemperature",
     ) -> Dict[str, Any]:
         """
         Synchronous fetch to Stormglass v2 API.
@@ -239,22 +232,13 @@ class ForecastService:
             
             fp = ForecastPoint(
                 time=time,
+                source="stormglass",
                 waveHeight=self._pick_source_value(e.get("waveHeight")),
                 wavePeriod=self._pick_source_value(e.get("wavePeriod")),
                 waveDirection=self._pick_source_value(e.get("waveDirection")),
                 windSpeed=self._pick_source_value(e.get("windSpeed")),
                 windDirection=self._pick_source_value(e.get("windDirection")),
+                waterTemperature=self._pick_source_value(e.get("waterTemperature")),
             )
             points.append(fp)
         return points
-
-    def categorize_conditions(
-        self,
-        fp: ForecastPoint,
-        beach_facing_azimuth: Optional[float] = None,
-    ) -> ForecastPoint:
-        """
-        Backward compatibility wrapper. Categorization is now AI layer responsibility.
-        Simply returns the ForecastPoint unchanged.
-        """
-        return fp
