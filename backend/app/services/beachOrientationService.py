@@ -258,23 +258,29 @@ class BeachOrientation:
                 used_radius = r
                 break
         if not lines:
+            location_info = self.get_country_and_region(lat, lon)
             return {
                 "lat": lat,
                 "lon": lon,
                 "facing_azimuth": None,
                 "confidence": "low",
                 "beach_name": None,
+                "country": location_info.get("country"),
+                "region": location_info.get("region"),
                 "note": "no coastline found"
             }
 
         seg = self._closest_segment_point_and_tangent(lines, lat, lon)
         if not seg:
+            location_info = self.get_country_and_region(lat, lon)
             return {
                 "lat": lat,
                 "lon": lon,
                 "facing_azimuth": None,
                 "confidence": "low",
                 "beach_name": None,
+                "country": location_info.get("country"),
+                "region": location_info.get("region"),
                 "note": "could not compute tangent"
             }
 
@@ -322,12 +328,19 @@ class BeachOrientation:
         # Buscar o nome da praia
         beach_name = self.get_beach_name(lat, lon)
 
+        # Buscar país e região
+        location_info = self.get_country_and_region(lat, lon)
+        country = location_info.get("country")
+        region = location_info.get("region")
+
         return {
             "lat": lat,
             "lon": lon,
             "facing_azimuth": round(float(facing), 2) if facing is not None else None,
             "confidence": confidence,
             "beach_name": beach_name,
+            "country": country,
+            "region": region,
             "debug": {
                 "used_radius_m": used_radius,
                 "tangent_bearing": round(float(tangent_bearing), 2) if tangent_bearing is not None else None,
@@ -350,6 +363,65 @@ class BeachOrientation:
         """
         return self._fetch_beach_name_from_overpass(lat, lon, search_radius)
 
+    def _fetch_country_and_region_from_nominatim(self, lat: float, lon: float) -> Tuple[Optional[str], Optional[str]]:
+        """
+        Query Nominatim API (reverse geocoding) to find country and region.
+        
+        Args:
+            lat: Latitude of the point
+            lon: Longitude of the point
+        
+        Returns:
+            Tuple of (country, region) or (None, None) if not found
+        """
+        nominatim_url = "https://nominatim.openstreetmap.org/reverse"
+        
+        params = {
+            "format": "json",
+            "lat": lat,
+            "lon": lon,
+            "zoom": 10,
+        }
+        
+        try:
+            r = httpx.get(nominatim_url, params=params, timeout=10.0)
+            r.raise_for_status()
+            data = r.json()
+            
+            address = data.get("address", {})
+            country = address.get("country")
+            
+            # Try to get region/state information
+            # Different countries have different keys
+            region = (
+                address.get("state") or  # USA, Australia, etc.
+                address.get("province") or  # Some regions
+                address.get("county") or  # UK
+                address.get("region")  # Generic fallback
+            )
+            
+            return country, region
+            
+        except Exception:
+            return None, None
+
+    def get_country_and_region(self, lat: float, lon: float) -> Dict[str, Optional[str]]:
+        """
+        Get the country and region/state for the given coordinates.
+        
+        Args:
+            lat: Latitude of the point
+            lon: Longitude of the point
+        
+        Returns:
+            Dictionary with 'country' and 'region' keys
+        """
+        country, region = self._fetch_country_and_region_from_nominatim(lat, lon)
+        return {
+            "country": country,
+            "region": region
+        }
+
  
 # Backwards-compatible module-level function used across the codebase/tests
 def resolve_beach_orientation(lat: float, lon: float) -> Dict:
@@ -371,3 +443,18 @@ def get_beach_name(lat: float, lon: float, search_radius: int = 500) -> Optional
     """
     svc = BeachOrientation()
     return svc.get_beach_name(lat, lon, search_radius)
+
+
+def get_country_and_region(lat: float, lon: float) -> Dict[str, Optional[str]]:
+    """
+    Backwards-compatible module-level function to get country and region.
+    
+    Args:
+        lat: Latitude of the point
+        lon: Longitude of the point
+    
+    Returns:
+        Dictionary with 'country' and 'region' keys
+    """
+    svc = BeachOrientation()
+    return svc.get_country_and_region(lat, lon)

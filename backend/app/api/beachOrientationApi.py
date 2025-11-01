@@ -44,6 +44,8 @@ async def resolve_beach(req: OrientationRequest):
                 facing_azimuth=existing_beach.get("orientation"),
                 confidence="high",
                 beach_name=existing_beach.get("name"),
+                country=existing_beach.get("country"),
+                region=existing_beach.get("region"),
                 note="Data retrieved from database",
                 debug=None,
             )
@@ -56,7 +58,9 @@ async def resolve_beach(req: OrientationRequest):
                 "name": result.get("beach_name"),
                 "latitude": result.get("lat"),
                 "longitude": result.get("lon"),
-                "orientation": result.get("facing_azimuth")
+                "orientation": result.get("facing_azimuth"),
+                "country": result.get("country"),
+                "region": result.get("region"),
             }
             
             # Save to 'beaches' table using insert_beach
@@ -75,6 +79,8 @@ async def resolve_beach(req: OrientationRequest):
             facing_azimuth=result.get("facing_azimuth"),
             confidence=result.get("confidence", "low"),
             beach_name=result.get("beach_name"),
+            country=result.get("country"),
+            region=result.get("region"),
             note=result.get("note"),
             debug=result.get("debug"),
         )

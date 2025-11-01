@@ -39,5 +39,13 @@ class OrientationResponse(BaseModel):
         None,
         description="Name of the beach found at the coordinates (if any)"
     )
+    country: Optional[str] = Field(
+        None,
+        description="Country where the beach is located"
+    )
+    region: Optional[str] = Field(
+        None,
+        description="Region/state where the beach is located"
+    )
     note: Optional[str] = Field(None, description="Optional human-readable note (e.g. why computation failed)")
     debug: Optional[Dict[str, Any]] = Field(None, description="Optional debug information (only for internal use)")
