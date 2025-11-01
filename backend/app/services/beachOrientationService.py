@@ -180,10 +180,72 @@ class BeachOrientation:
         else:
             return True  # Ambíguo, assumir água
 
+    def _fetch_beach_name_from_overpass(self, lat: float, lon: float, radius_m: int = 500) -> Optional[str]:
+        """
+        Query Overpass API to find beach/place names near the given coordinates.
+        Searches for tourism=beach, natural=beach, and named places within radius.
+        Returns the closest beach/place name or None if not found.
+        """
+        south, west, north, east = self._calculate_bbox(lat, lon, radius_m)
+        
+        # Query para buscar praias e locais nomeados
+        q = f"""[out:json][timeout:20];
+        (
+          way[tourism=beach]({south},{west},{north},{east});
+          node[tourism=beach]({south},{west},{north},{east});
+          way[natural=beach]({south},{west},{north},{east});
+          node[natural=beach]({south},{west},{north},{east});
+          node[natural=beach_resort]({south},{west},{north},{east});
+          way[name~".*Praia.*|.*Beach.*|.*Playa.*", i]({south},{west},{north},{east});
+          node[name~".*Praia.*|.*Beach.*|.*Playa.*", i]({south},{west},{north},{east});
+        );
+        out center;"""
+        
+        try:
+            r = httpx.post(self.overpass_url, data={"data": q}, timeout=float(self.coastline_timeout))
+            r.raise_for_status()
+            data = r.json()
+            elements = data.get("elements", [])
+            
+            if not elements:
+                return None
+            
+            # Encontrar o elemento mais próximo com um nome
+            closest_name = None
+            closest_distance = float("inf")
+            current_point = Point(lon, lat)
+            
+            for element in elements:
+                tags = element.get("tags", {})
+                name = tags.get("name") or tags.get("alt_name")
+                
+                if not name:
+                    continue
+                
+                # Obter coordenadas do elemento
+                center = element.get("center")
+                if center:
+                    elem_point = Point(center["lon"], center["lat"])
+                elif element.get("type") == "node":
+                    elem_point = Point(element["lon"], element["lat"])
+                else:
+                    continue
+                
+                distance = current_point.distance(elem_point)
+                if distance < closest_distance:
+                    closest_distance = distance
+                    closest_name = name
+            
+            return closest_name
+            
+        except Exception:
+            return None
+
     # --- public API ---
     def resolve(self, lat: float, lon: float) -> Dict:
         """
         Try expanding bboxes and compute facing azimuth and confidence.
+        Also retrieves the beach name if available.
         Returns the same dict shape as the previous top-level function so it's drop-in compatible.
         """
         lines = []
@@ -196,11 +258,25 @@ class BeachOrientation:
                 used_radius = r
                 break
         if not lines:
-            return {"lat": lat, "lon": lon, "facing_azimuth": None, "confidence": "low", "note": "no coastline found"}
+            return {
+                "lat": lat,
+                "lon": lon,
+                "facing_azimuth": None,
+                "confidence": "low",
+                "beach_name": None,
+                "note": "no coastline found"
+            }
 
         seg = self._closest_segment_point_and_tangent(lines, lat, lon)
         if not seg:
-            return {"lat": lat, "lon": lon, "facing_azimuth": None, "confidence": "low", "note": "could not compute tangent"}
+            return {
+                "lat": lat,
+                "lon": lon,
+                "facing_azimuth": None,
+                "confidence": "low",
+                "beach_name": None,
+                "note": "could not compute tangent"
+            }
 
         proj_point, tangent_point = seg
         proj_lat, proj_lon = proj_point
@@ -227,7 +303,6 @@ class BeachOrientation:
             w2 = self._is_point_water(p2_lat, p2_lon)
             trys += 1
 
-        print(trys)
         if w1 and not w2:
             facing = n1
         elif w2 and not w1:
@@ -244,11 +319,15 @@ class BeachOrientation:
         else:
             confidence = "medium"
 
+        # Buscar o nome da praia
+        beach_name = self.get_beach_name(lat, lon)
+
         return {
             "lat": lat,
             "lon": lon,
             "facing_azimuth": round(float(facing), 2) if facing is not None else None,
             "confidence": confidence,
+            "beach_name": beach_name,
             "debug": {
                 "used_radius_m": used_radius,
                 "tangent_bearing": round(float(tangent_bearing), 2) if tangent_bearing is not None else None,
@@ -257,8 +336,38 @@ class BeachOrientation:
             },
         }
 
+    def get_beach_name(self, lat: float, lon: float, search_radius: int = 500) -> Optional[str]:
+        """
+        Get the name of the beach closest to the given coordinates.
+        
+        Args:
+            lat: Latitude of the point
+            lon: Longitude of the point
+            search_radius: Search radius in meters (default: 500m)
+        
+        Returns:
+            The name of the beach if found, None otherwise
+        """
+        return self._fetch_beach_name_from_overpass(lat, lon, search_radius)
+
  
 # Backwards-compatible module-level function used across the codebase/tests
 def resolve_beach_orientation(lat: float, lon: float) -> Dict:
     svc = BeachOrientation()
     return svc.resolve(lat, lon)
+
+
+def get_beach_name(lat: float, lon: float, search_radius: int = 500) -> Optional[str]:
+    """
+    Backwards-compatible module-level function to get beach name.
+    
+    Args:
+        lat: Latitude of the point
+        lon: Longitude of the point
+        search_radius: Search radius in meters (default: 500m)
+    
+    Returns:
+        The name of the beach if found, None otherwise
+    """
+    svc = BeachOrientation()
+    return svc.get_beach_name(lat, lon, search_radius)

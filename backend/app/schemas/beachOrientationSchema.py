@@ -35,5 +35,9 @@ class OrientationResponse(BaseModel):
         ...,
         description="Heuristic confidence level for the computed facing_azimuth"
     )
+    beach_name: Optional[str] = Field(
+        None,
+        description="Name of the beach found at the coordinates (if any)"
+    )
     note: Optional[str] = Field(None, description="Optional human-readable note (e.g. why computation failed)")
     debug: Optional[Dict[str, Any]] = Field(None, description="Optional debug information (only for internal use)")

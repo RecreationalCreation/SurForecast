@@ -129,6 +129,60 @@ class SupabaseClient:
             logger.error(f"Erro ao inserir praia: {e}")
             raise SupabaseClientError(f"Falha ao inserir praia: {e}")
     
+    async def get_beach_by_coordinates(self, lat: float, lon: float) -> Optional[Dict[str, Any]]:
+        """
+        Busca uma praia por coordenadas exatas (latitude e longitude).
+        
+        Args:
+            lat: Latitude
+            lon: Longitude
+        
+        Returns:
+            Dados da praia encontrada ou None
+        """
+        if self.use_mock:
+            beaches = self._mock_beaches()
+            return next((b for b in beaches if b["latitude"] == lat and b["longitude"] == lon), None)
+        
+        try:
+            response = (
+                self.client.table("beaches")
+                .select()
+                .eq("latitude", lat)
+                .eq("longitude", lon)
+                .execute()
+            )
+            return response.data[0] if response.data else None
+        except Exception as e:
+            logger.error(f"Erro ao buscar praia por coordenadas: {e}")
+            return None
+    
+    async def get_beach_by_name(self, name: str) -> Optional[Dict[str, Any]]:
+        """
+        Busca uma praia pelo nome (exact match).
+        
+        Args:
+            name: Nome da praia
+        
+        Returns:
+            Dados da praia encontrada ou None
+        """
+        if self.use_mock:
+            beaches = self._mock_beaches()
+            return next((b for b in beaches if b.get("name") == name), None)
+        
+        try:
+            response = (
+                self.client.table("beaches")
+                .select()
+                .eq("name", name)
+                .execute()
+            )
+            return response.data[0] if response.data else None
+        except Exception as e:
+            logger.error(f"Erro ao buscar praia por nome: {e}")
+            return None
+    
     # ========================================================================
     # FORECASTS OPERATIONS
     # ========================================================================

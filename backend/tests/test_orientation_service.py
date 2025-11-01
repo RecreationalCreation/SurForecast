@@ -97,6 +97,23 @@ class TestBeachOrientationSuite:
         seg = service._closest_segment_point_and_tangent([], 0.0, 0.0)
         assert seg is None
 
+    def test_get_beach_name_returns_optional_string(self, service):
+        """
+        Test that get_beach_name returns either a string or None.
+        """
+        result = service.get_beach_name(39.000722, -9.425792)
+        assert result is None or isinstance(result, str)
+
+    def test_resolve_returns_beach_name_field(self, service):
+        """
+        Test that resolve() method includes beach_name in the response.
+        """
+        result = service.resolve(39.000722, -9.425792)
+        assert isinstance(result, dict)
+        assert "beach_name" in result
+        print(result["beach_name"])
+        assert result["beach_name"] is None or isinstance(result["beach_name"], str)
+
     # Adicionado: teste parametrizado cobrindo os 20 pontos descritos.
     # Cada item: (lat, lon, short_label, expected_type) where expected_type is 'no_coast' or 'coast'
 
