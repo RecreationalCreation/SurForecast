@@ -13,59 +13,62 @@ router = APIRouter(prefix="/api/beach", tags=["beach"])
 async def resolve_beach(req: OrientationRequest):
     """
     Resolve beach orientation (coastline tangent + ocean-facing azimuth).
-    Also retrieves the beach name and saves the result to the 'beach' table in Supabase.
+    Also retrieves the beach name and saves the result to the 'beaches' table in Supabase.
     
-    Se já existe um registro com as mesmas coordenadas, retorna os dados da BD 
-    sem chamar o método resolve() novamente.
+    Only saves to DB if confidence is 'high'. Otherwise, returns the data without saving.
+    If a record with the same beach name already exists, returns the cached data.
     """
     try:
         settings = get_settings()
         supabase = SupabaseClient(settings.supabase_url, settings.supabase_key)
         
-        # 1. Resolver para obter o nome da praia
+        # 1. Resolve to obtain the beach name
         svc = BeachOrientation()
         result = svc.resolve(req.lat, req.lon)
         beach_name = result.get("beach_name")
         
-        # 2. Verificar se já existe registro com esse nome
+        # 2. Check if a record with this name already exists
         existing_beach = None
         if beach_name:
             existing_beach = await supabase.get_beach_by_name(beach_name)
         
         if existing_beach:
-            # Retornar dados da BD
+            # Return cached data from DB
             import logging
             logger = logging.getLogger(__name__)
-            logger.info(f"✅ Praia encontrada na BD: {existing_beach.get('name')}")
+            logger.info(f"✅ Beach found in DB: {existing_beach.get('name')}")
             
             return OrientationResponse(
-                lat=existing_beach.get("lat") or existing_beach.get("latitude"),
-                lon=existing_beach.get("lon") or existing_beach.get("longitude"),
-                facing_azimuth=existing_beach.get("azimuth"),
-                confidence=existing_beach.get("confidence", "low"),
+                lat=existing_beach.get("latitude"),
+                lon=existing_beach.get("longitude"),
+                facing_azimuth=existing_beach.get("orientation"),
+                confidence="high",
                 beach_name=existing_beach.get("name"),
-                note="Dados recuperados da base de dados",
+                note="Data retrieved from database",
                 debug=None,
             )
         
-        # 3. Se não existe, preparar dados para salvar na tabela 'beaches'
-        beach_data = {
-            "name": result.get("beach_name"),
-            "latitude": result.get("lat"),
-            "longitude": result.get("lon"),
-            "orientation": result.get("facing_azimuth")
-        }
+        # 3. If confidence is high, save to DB; otherwise just return
+        confidence = result.get("confidence", "low")
         
-        # Salvar na tabela 'beaches' do Supabase usando insert_beach
-        try:
-            await supabase.insert_beach(beach_data)
-        except Exception as db_error:
-            # Log do erro mas não falha a requisição
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.warning(f"⚠️  Falha ao salvar na tabela 'beaches': {db_error}")
+        if confidence == "high":
+            beach_data = {
+                "name": result.get("beach_name"),
+                "latitude": result.get("lat"),
+                "longitude": result.get("lon"),
+                "orientation": result.get("facing_azimuth")
+            }
+            
+            # Save to 'beaches' table using insert_beach
+            try:
+                await supabase.insert_beach(beach_data)
+            except Exception as db_error:
+                # Log error but don't fail the request
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"⚠️  Failed to save to 'beaches' table: {db_error}")
         
-        # Retornar resposta do resolve
+        # Return resolution result
         return OrientationResponse(
             lat=result.get("lat"),
             lon=result.get("lon"),
