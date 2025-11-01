@@ -1,622 +1,813 @@
-# 📖 Backend SurForecast - Documentação Completa# 📖 Documentação Backend
+# 🏄 SurForecast Backend - Documentação Completa
 
+## 📋 Visão Geral
 
+O **SurForecast Backend** é uma API FastAPI que fornece previsões de surf globais, orientação de praias e análise de condições oceanográficas. O sistema utiliza o **Supabase** como banco de dados principal e integra dados de múltiplas fontes externas (Stormglass API, Overpass API).
 
-**Versão:** 0.2.0  ## 🏗️ Arquitetura
+**Versão Atual**: 0.2.0  
+**Python**: ≥ 3.11  
+**Data da Documentação**: 1 de novembro de 2025
 
-**Status:** ✅ Supabase + Python SDK  
+---
 
-**Data:** 31 de outubro de 2025Backend do SurForecast é construído com:
+## 🏗️ Arquitetura Geral
 
-- **Framework**: FastAPI
-
-> 🔗 **Documentação principal está em:** [`../../backend/README.md`](../../backend/README.md) ⭐- **Database**: PostgreSQL com SQLAlchemy ORM
-
-- **Async**: AsyncPG para conexões não-bloqueantes
-
----- **Migrations**: Alembic para versionamento do schema
-
-
-
-## 🚀 Início Rápido## 📁 Estrutura
-
-
-
-```bash```
-
-# 1. Setupbackend/
-
-cd backend├── app/
-
-pip install -e .│   ├── main.py                 # Entrada FastAPI
-
-│   ├── config.py               # Configurações
-
-# 2. Configure .env│   ├── database.py             # Setup do DB
-
-cp .env.example .env│   ├── api/                    # Endpoints
-
-# Edite com suas credenciais Supabase│   │   ├── forecastApi.py
-
-│   │   ├── beachOrientationApi.py
-
-# 3. Testes│   │   └── personalizationApi.py
-
-pytest tests/ -v│   ├── models/                 # SQLAlchemy models
-
-│   │   ├── user.py
-
-# 4. Execute│   │   ├── beach.py
-
-uvicorn app.main:app --reload│   │   ├── forecast.py
-
-```│   │   └── ...
-
-│   ├── repositories/           # Acesso a dados
-
-**Servidor:** http://localhost:8000  │   │   ├── user.py
-
-**Documentação:** http://localhost:8000/docs│   │   ├── beach.py
-
-│   │   └── ...
-
----│   ├── schemas/                # Validação (Pydantic)
-
-│   └── services/               # Lógica de negócio
-
-## 📊 Arquitetura (v0.2.0 - Supabase)│       ├── forecastService.py
-
-│       └── ...
-
-```├── migrations/                 # Alembic migrations
-
-FastAPI Endpoints├── scripts/                    # Utilitários
-
-    ↓├── tests/                      # Testes unitários
-
-Services (Lógica de Negócio)└── requirements.txt
-
-    ↓```
-
-SupabaseClient Wrapper
-
-    ↓## 🔄 Fluxo de Dados
-
-Supabase SDK
-
-    ↓```
-
-PostgreSQL Database (Gerenciado)Request (HTTP)
-
-```    ↓
-
-API Endpoint (app/api/)
-
-### Mudanças Recentes (v0.1.0 → v0.2.0)    ↓
-
-Service (app/services/) [Lógica]
-
-| Antes | Depois |    ↓
-
-|-------|--------|Repository (app/repositories/) [Acesso DB]
-
-| SQLAlchemy ORM + PostgreSQL local | Supabase SDK + PostgreSQL gerenciado |    ↓
-
-| Repository Pattern | SupabaseClient direto |Model (app/models/) [SQLAlchemy]
-
-| Alembic migrations | Supabase SQL Editor |    ↓
-
-| 6 dependências DB | 2 dependências (supabase, gotrue) |Database (PostgreSQL)
-
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    SurForecast Backend                       │
+│                                                               │
+├─────────────────────────────────────────────────────────────┤
+│                      FastAPI Server                          │
+│  - Uvicorn (0.0.0.0:8000)                                   │
+│  - CORS habilitado para frontend                            │
+├─────────────────────────────────────────────────────────────┤
+│                        API Routers                           │
+│  ├── /api/forecast/point    (ForecastApi)                   │
+│  └── /api/beach/resolve     (BeachOrientationApi)           │
+├─────────────────────────────────────────────────────────────┤
+│                   Camada de Serviços                         │
+│  ├── ForecastService (Stormglass)                           │
+│  ├── BeachOrientation (Overpass API)                        │
+│  └── SupabaseClient (Supabase)                              │
+├─────────────────────────────────────────────────────────────┤
+│              Integrações Externas                            │
+│  ├── Supabase (PostgreSQL + Auth)                           │
+│  ├── Stormglass API (Dados Oceanográficos)                  │
+│  └── Overpass API (Dados Geográficos)                       │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 🚀 Endpoints Principais
-
-## 📁 Estrutura de Pastas
-
-Veja `/docs` no servidor para documentação interativa.
+## 📂 Estrutura de Diretórios
 
 ```
-
-backend/```
-
-│GET /health                    - Status da API
-
-├── app/GET /forecasts/               - Listar previsões
-
-│   ├── main.py                       # Entrada FastAPIPOST /forecasts/              - Criar previsão
-
-│   ├── config.py                     # ConfiguraçõesGET /beaches/                 - Listar praias
-
-│   ├── api/                          # EndpointsPOST /beaches/                - Criar praia
-
-│   ├── services/GET /users/                   - Listar usuários
-
-│   │   ├── supabase_client.py        # ✨ Wrapper SupabasePOST /users/                  - Criar usuário
-
-│   │   ├── forecastService.py```
-
-│   │   ├── beachOrientationService.py
-
-│   │   └── personalizationService.py## 🔧 Configuração
-
-│   ├── schemas/                      # Validação Pydantic
-
-│   ├── models/### Variáveis de Ambiente
-
-│   │   └── documentation.py          # ✨ Modelos para referência
-
-│   └── tasks/```bash
-
-│DATABASE_URL=postgresql+asyncpg://user:pass@localhost/dbname
-
-├── migrations/                       # DocumentaçãoBACKEND_PORT=8000
-
-│   ├── schema.sqlDEBUG=False
-
-│   └── supabase_migrations/```
-
+backend/
+├── app/
+│   ├── main.py                    # Aplicação FastAPI principal
+│   ├── config.py                  # Configurações e variáveis de ambiente
+│   │
+│   ├── api/
+│   │   ├── forecastApi.py         # Endpoint: POST /api/forecast/point
+│   │   └── beachOrientationApi.py # Endpoint: POST /api/beach/resolve
+│   │
+│   ├── services/
+│   │   ├── forecastService.py     # Lógica de previsão (Stormglass)
+│   │   ├── beachOrientationService.py  # Lógica de orientação (Overpass)
+│   │   └── supabase_client.py     # Cliente Supabase
+│   │
+│   ├── schemas/
+│   │   ├── forecastSchema.py      # Pydantic models: ForecastRequest/Response
+│   │   └── beachOrientationSchema.py  # Pydantic models: OrientationRequest/Response
+│   │
+│   ├── models/
+│   │   └── documentation.py       # Modelos de documentação (ativo)
+│   │
+│   └── tasks/
+│       ├── __init__.py
+│       └── cleanup_forecasts.py   # Tarefas agendadas (limpeza de cache)
 │
-
-├── tests/                            # 26/26 testes ✅### Connection Pool
-
-│   ├── conftest.py
-
-│   ├── test_forecast_service.py```python
-
-│   ├── test_orientation_service.py# backend/app/database.py
-
-│   └── test_supabase_mocking_examples.pypool_size=5              # Conexões permanentes
-
-│max_overflow=10          # Conexões extras temporárias
-
-├── README.md                         # Este arquivo (resumo)pool_recycle=3600        # Reciclar conexões a cada hora
-
-├── pyproject.toml                    # Dependênciaspool_pre_ping=True       # Verificar conexão antes de usar
-
-├── pytest.ini                        # Config testes```
-
-├── .env.example                      # Template
-
-└── Dockerfile## 🔄 Migrations
-
+├── tests/
+│   ├── conftest.py                # Fixtures pytest
+│   ├── test_forecast_service.py   # Testes ForecastService
+│   ├── test_orientation_service.py # Testes BeachOrientation
+│   └── test_supabase_mocking_examples.py # Exemplos mock Supabase
+│
+├── migrations/
+│   ├── schema.sql                 # Schema inicial (referência)
+│   └── versions/
+│       └── 001_initial_schema.sql # Migrações SQL
+│
+├── pyproject.toml                 # Dependências do projeto
+├── pytest.ini                     # Configuração pytest
+├── .env.example                   # Exemplo de variáveis de ambiente
+└── Dockerfile                     # Containerização
 ```
+
+---
+
+## 🔧 Configuração
+
+### Variáveis de Ambiente
+
+Copie `.env.example` para `.env` e preencha os valores obrigatórios:
 
 ```bash
-
----cd backend
-
-
-
-## 🔧 Configuração# Ver histórico
-
-alembic history --verbose
-
-### Variáveis de Ambiente (.env)
-
-# Criar nova
-
-```bashalembic revision --autogenerate -m "Description"
-
-# Supabase
-
-SUPABASE_URL=https://seu-projeto.supabase.co# Revisar (importante!)
-
-SUPABASE_KEY=seu-anon-key-jwt# Editar: migrations/versions/xxxxx_description.py
-
-
-
-# API Externa (Stormglass)# Aplicar
-
-STORMGLASS_API_KEY=sua-chave-apialembic upgrade head
-
-
-
-# Logging (opcional)# Reverter
-
-LOG_LEVEL=INFOalembic downgrade -1
-
-DEBUG=False```
-
+cp .env.example .env
 ```
+
+#### **Obrigatórias:**
+
+| Variável | Descrição | Exemplo |
+|----------|-----------|---------|
+| `SUPABASE_URL` | URL do projeto Supabase | `https://xxxxx.supabase.co` |
+| `SUPABASE_KEY` | Chave pública (anon key) | `eyJhbGc...` |
+| `STORMGLASS_API_KEY` | Chave API Stormglass | `seu_token_aqui` |
+
+#### **Opcionais:**
+
+| Variável | Default | Descrição |
+|----------|---------|-----------|
+| `SUPABASE_SERVICE_ROLE_KEY` | - | Chave admin (operações sensíveis) |
+| `STORMGLASS_TIMEOUT_SEC` | 10 | Timeout requisições Stormglass (segundos) |
+| `OVERPASS_TIMEOUT_SEC` | 25 | Timeout requisições Overpass (segundos) |
+| `FORECAST_RAW_CACHE_TTL_SEC` | 600 | TTL cache de dados brutos (segundos) |
+| `LOG_LEVEL` | INFO | Nível de logging |
+| `BEACH_SEARCH_RADII` | 100,300,1000,3000 | Raios busca costa (metros) |
+| `FRONTEND_ORIGIN` | http://localhost:5173 | Origem CORS do frontend |
+
+### Inicialização
+
+```bash
+# 1. Instalar dependências
+pip install -e ".[dev]"
+
+# 2. Validar configuração
+python -c "from app.config import get_settings; print(get_settings())"
+
+# 3. Iniciar servidor
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# 4. Acessar documentação interativa
+# http://localhost:8000/docs
+```
+
+---
+
+## 📡 Endpoints da API
+
+### 1️⃣ Health Check
+
+```http
+GET /health
+```
+
+**Resposta:**
+```json
+{
+  "status": "ok"
+}
+```
+
+---
+
+### 2️⃣ Forecast (Previsão de Ondas)
+
+```http
+POST /api/forecast/point
+Content-Type: application/json
+```
+
+**Request Body:**
+```json
+{
+  "lat": 38.6,
+  "lon": -9.2,
+  "start": "2025-11-01T00:00:00Z",
+  "end": "2025-11-03T00:00:00Z",
+  "beach_facing_azimuth": 90.0
+}
+```
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `lat` | float | ✅ | Latitude em graus decimais |
+| `lon` | float | ✅ | Longitude em graus decimais |
+| `start` | ISO 8601 | ❌ | Início da previsão (padrão: agora) |
+| `end` | ISO 8601 | ❌ | Fim da previsão (padrão: agora + 48h) |
+| `beach_facing_azimuth` | float | ❌ | Azimute da praia em graus (0-360) |
+
+**Response:**
+```json
+{
+  "lat": 38.6,
+  "lon": -9.2,
+  "points": [
+    {
+      "time": "2025-11-01T00:00:00Z",
+      "source": "stormglass",
+      "waveHeight": 1.5,
+      "wavePeriod": 8.5,
+      "waveDirection": 270.0,
+      "windSpeed": 12.3,
+      "windDirection": 180.0,
+      "waterTemperature": 17.5
+    }
+  ],
+  "metadata": {
+    "location": {"lat": 38.6, "lon": -9.2},
+    "period": {
+      "start": "2025-11-01T00:00:00Z",
+      "end": "2025-11-03T00:00:00Z"
+    },
+    "generated_at": "2025-11-01T12:30:45Z",
+    "beach_facing_azimuth": 90.0
+  },
+  "debug": null
+}
+```
+
+**Códigos de Erro:**
+- `400`: Parâmetros inválidos
+- `502`: Erro Stormglass (rede ou autenticação)
+- `500`: Erro interno do servidor
+
+---
+
+### 3️⃣ Beach Orientation (Orientação da Praia)
+
+```http
+POST /api/beach/resolve
+Content-Type: application/json
+```
+
+**Request Body:**
+```json
+{
+  "lat": 38.6,
+  "lon": -9.2
+}
+```
+
+**Response:**
+```json
+{
+  "lat": 38.6,
+  "lon": -9.2,
+  "facing_azimuth": 90.0,
+  "confidence": "high",
+  "note": null,
+  "debug": {
+    "used_radius_m": 300,
+    "tangent_bearing": 88.5,
+    "water_sides": [true, false],
+    "samples": [[38.6001, -9.2], [38.5999, -9.2]]
+  }
+}
+```
+
+| Campo | Tipo | Descrição |
+|-------|------|-----------|
+| `facing_azimuth` | float \| null | Azimute virado para o oceano (0-360) |
+| `confidence` | "low" \| "medium" \| "high" | Confiança do cálculo |
+| `note` | string \| null | Motivo de falha (se houver) |
+| `debug` | object | Info técnica para diagnóstico |
+
+**Confiança:**
+- **high**: Costa encontrada em raio ≤ 300m
+- **medium**: Costa encontrada em raio maior
+- **low**: Costa não encontrada ou ambiguidade
+
+---
+
+### 4️⃣ Chat Mock (Em Desenvolvimento)
+
+```http
+POST /api/chat/ask
+Content-Type: application/json
+```
+
+**Nota:** Este endpoint é um placeholder e retorna resposta mock.
+
+---
+
+## 🔌 Integrações Externas
+
+### Supabase (Banco de Dados)
+
+**O que é:**  
+PostgreSQL gerenciado na nuvem com autenticação integrada.
+
+**Uso no Backend:**
+- Armazenar previsões persistidas
+- Gerenciar dados de praias
+- Perfis de usuários e preferências
+- Histórico de consultas
+
+**Cliente:** `app/services/supabase_client.py`
+
+**Tabelas Principais:**
+- `beaches` - Informações das praias
+- `forecasts` - Previsões armazenadas
+- `users` - Dados de usuários
+- `user_preferences` - Preferências por usuário
+
+**Operações Suportadas:**
+```python
+from app.services.supabase_client import SupabaseClient
+
+client = SupabaseClient()
+
+# Buscar praias
+beaches = await client.get_beaches()
+
+# Buscar previsões
+forecasts = await client.get_forecasts(beach_id=1)
+
+# Inserir previsão
+forecast = await client.insert_forecast({
+    "beach_id": 1,
+    "wave_height": 1.5,
+    "forecast_time": "2025-11-01T00:00:00Z"
+})
+```
+
+---
+
+### Stormglass API (Dados Oceanográficos)
+
+**O que é:**  
+API com dados de previsão marinha (ondas, vento, temperatura).
+
+**Uso no Backend:**  
+Fetch de dados brutos de ondas, vento e temperatura da água.
+
+**Service:** `app/services/forecastService.py`
+
+**Parâmetros Disponíveis:**
+```
+waveHeight         - Altura da onda (metros)
+wavePeriod         - Período da onda (segundos)
+waveDirection      - Direção da onda (graus)
+windSpeed          - Velocidade vento (m/s)
+windDirection      - Direção vento (graus)
+waterTemperature   - Temperatura água (°C)
+```
+
+**Fontes de Dados Preferidas:**
+1. NOAA (National Oceanic and Atmospheric Administration)
+2. Meteo
+3. Stormglass
+
+---
+
+### Overpass API (Dados Geográficos)
+
+**O que é:**  
+API que consulta banco de dados OpenStreetMap para dados geográficos.
+
+**Uso no Backend:**  
+Determinar orientação de praias através de linhas de costa (coastline).
+
+**Service:** `app/services/beachOrientationService.py`
+
+**Queries Suportadas:**
+1. **Coastline Query** - Busca linhas de costa próximas
+2. **Water Detection** - Verifica se ponto está na água
+3. **Tangent Calculation** - Calcula reta tangente à costa
+
+---
+
+## 🔐 Segurança
+
+### Autenticação
+
+- **Frontend → Backend**: CORS (validação de origem)
+- **Backend → Supabase**: Token JWT da `SUPABASE_KEY`
+- **Backend → APIs Externas**: Chaves de API (`STORMGLASS_API_KEY`, etc.)
+
+### Variáveis Sensíveis
+
+⚠️ **Nunca commitar `.env` ou credenciais no repositório!**
+
+```bash
+# Usar .env.example como referência
+git add .env.example
+git ignore .env
+```
+
+---
 
 ## 🧪 Testes
 
-**Onde encontrar:**
-
-1. Acesse: https://app.supabase.com```bash
-
-2. Selecione projeto# Todos
-
-3. Settings → API → Project URL (SUPABASE_URL)pytest tests/ -v
-
-4. Settings → API → anon public key (SUPABASE_KEY)
-
-# Específico
-
----pytest tests/test_forecast_service.py::test_name -v
-
-
-
-## 🎯 Endpoints Principais# Com cobertura
-
-pytest --cov=app tests/
-
-Documentação interativa: http://localhost:8000/docs```
-
-
-
-### Previsões### Estrutura de Testes
+### Executar Testes
 
 ```bash
+# Todos os testes
+pytest
 
-GET /forecast/beach/{beach_id}?days=7```python
-
-POST /forecast/generate# tests/conftest.py - Fixtures compartilhadas
-
-POST /forecast/save# tests/test_*.py - Testes específicos
-
-```
-
-# Usar:
-
-### Praias@pytest.mark.asyncio
-
-```bashasync def test_something(async_db_session):
-
-GET /beaches    # Seu teste aqui
-
-GET /beach/{beach_id}/orientation    pass
-
-POST /beaches```
-
-```
-
-## 📊 Banco de Dados
-
-### Preferências
-
-```bash### Tabelas Principais
-
-GET /user/{user_id}/preferences
-
-PUT /user/{user_id}/preferences| Tabela | Descrição |
-
-```|--------|-----------|
-
-| `users` | Contas de usuário |
-
----| `user_profiles` | Preferências de surf |
-
-| `beaches` | Dados de praias |
-
-## 🗄️ Banco de Dados (Supabase)| `forecasts` | Previsões de ondas |
-
-| `saved_forecasts` | Previsões salvas |
-
-### Criar Schema| `chat_messages` | Histórico de chat |
-
-| `user_forecast_scores` | Scoring personalizado |
-
-1. Acesse: https://app.supabase.com → SQL Editor
-
-2. Execute:### Visualizar Dados
-
-
-
-```sql```bash
-
--- Usuários# DBeaver (recomendado)
-
-CREATE TABLE users (https://dbeaver.io/download/
-
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-  email VARCHAR(255) NOT NULL UNIQUE,# pgAdmin (web)
-
-  created_at TIMESTAMP DEFAULT NOW()http://localhost:5050
-
-);
-
-# psql (terminal)
-
--- Praiaspsql -h localhost -U surforecast -d surforecast_db
-
-CREATE TABLE beaches (\dt                    # Listar tabelas
-
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),SELECT * FROM users;   # Ver dados
-
-  name VARCHAR(255) NOT NULL,```
-
-  latitude FLOAT,
-
-  longitude FLOAT,## 🛠️ Scripts Úteis
-
-  orientation FLOAT,
-
-  created_at TIMESTAMP DEFAULT NOW()```bash
-
-);# Limpar dados (truncate)
-
-python scripts/clean_database.py
-
--- Previsões
-
-CREATE TABLE forecasts (# Reset completo (drop + create)
-
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),python scripts/reset_postgres_db.py
-
-  beach_id UUID REFERENCES beaches(id) ON DELETE CASCADE,
-
-  timestamp TIMESTAMP,# Gerenciar migrations
-
-  wave_height FLOAT,python scripts/clean_migration.py
-
-  wave_period FLOAT,```
-
-  wind_speed FLOAT,
-
-  wind_direction FLOAT,## 🔐 Segurança
-
-  created_at TIMESTAMP DEFAULT NOW()
-
-);- ✅ `.env` não é commitado (veja `.gitignore`)
-
-```- ✅ Usar variáveis de ambiente para dados sensíveis
-
-- ✅ SQLAlchemy ORM protege contra SQL injection
-
-### Usar no Código- ✅ Validação com Pydantic schemas
-
-
-
-```python## 📚 Referência Rápida
-
-from app.services.supabase_client import SupabaseClient
-
-### FastAPI
-
-client = SupabaseClient(settings.supabase_url, settings.supabase_key)
-
-```python
-
-# GETfrom fastapi import FastAPI, Depends, HTTPException
-
-beaches = await client.get_beaches()from sqlalchemy.orm import Session
-
-
-
-# INSERTapp = FastAPI()
-
-new_beach = await client.insert_beach({
-
-    "name": "Copacabana",@app.get("/items/")
-
-    "latitude": -23.5,async def read_items(skip: int = 0, limit: int = 10, db: Session = Depends(get_db)):
-
-    "longitude": -46.3    return db.query(Item).offset(skip).limit(limit).all()
-
-})```
-
-
-
-# UPDATE### SQLAlchemy
-
-updated = await client.update_forecast(forecast_id, data)
-
-```python
-
-# DELETEfrom sqlalchemy import Column, String, Integer
-
-await client.delete_forecast(forecast_id)from sqlalchemy.ext.declarative import declarative_base
-
-```
-
-Base = declarative_base()
-
----
-
-class User(Base):
-
-## 🧪 Testes    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-
-### Executar    name = Column(String)
-
-```
-
-```bash
-
-# Todos### Pydantic
-
-pytest tests/ -v
-
-```python
-
-# Específicofrom pydantic import BaseModel
-
+# Testes específicos
 pytest tests/test_forecast_service.py -v
 
-class UserSchema(BaseModel):
-
-# Com cobertura    id: int
-
-pytest tests/ --cov=app    name: str
-
-```    
-
-    class Config:
-
-### Resultado Atual        from_attributes = True
-
+# Com cobertura
+pytest --cov=app tests/
 ```
 
+### Estrutura de Testes
+
+```
+tests/
+├── conftest.py                      # Fixtures compartilhadas
+├── test_forecast_service.py         # Testes ForecastService
+├── test_orientation_service.py      # Testes BeachOrientation
+└── test_supabase_mocking_examples.py # Exemplos mock
 ```
 
-✅ test_forecast_service.py          11/26 ✓## 🆘 Troubleshooting
+### Mock Supabase
 
-✅ test_orientation_service.py        7/26 ✓
+Para testes sem conectar ao banco real:
 
-✅ test_supabase_mocking_examples.py  8/26 ✓### "Connection refused"
+```python
+from app.services.supabase_client import SupabaseClient
 
-────────────────────────────────────────────```bash
+# Modo mock
+client = SupabaseClient(use_mock=True)
+beaches = await client.get_beaches()  # Retorna dados fake
+```
 
-✅ TOTAL: 26/26 PASSANDO# Verificar se PostgreSQL está rodando
+---
 
-```docker-compose ps
+## 🐳 Docker & Docker Compose
 
+### Build Local
+
+```bash
+# Build imagem
+docker build -t surforecast-backend:latest .
+
+# Executar container
+docker run -p 8000:8000 \
+  -e SUPABASE_URL="..." \
+  -e SUPABASE_KEY="..." \
+  -e STORMGLASS_API_KEY="..." \
+  surforecast-backend:latest
+```
+
+### Docker Compose
+
+```bash
+# Iniciar todos os serviços
+docker-compose up -d
+
+# Logs backend
 docker-compose logs -f backend
 
-### Mock Mode (Padrão)```
-
-
-
-Testes usam mock por padrão - sem dependência de Supabase real:### "Table does not exist"
-
-```bash
-
-```python# Reset e reaplicar migrations
-
-# conftest.pypython scripts/reset_postgres_db.py
-
-@pytest.fixturealembic upgrade head
-
-def mock_supabase_client():```
-
-    return SupabaseClient(url="...", key="...", use_mock=True)
-
-### Erro em migrações
-
-# test_exemplo.py```bash
-
-def test_forecast(mock_supabase_client):# Reverter última
-
-    beaches = mock_supabase_client.get_beaches()alembic downgrade -1
-
-    assert len(beaches) > 0  # ✅ Passa!
-
-```# Remover e refazer
-
-python scripts/clean_migration.py <version>
-
----alembic revision --autogenerate -m "New"
-
+# Parar serviços
+docker-compose down
 ```
 
-## 🌟 Workflows Comuns
+### Dockerfile Features
 
-## 📚 Documentos Relacionados
+✅ Multi-stage build  
+✅ Venv isolado  
+✅ Health check com curl  
+✅ Layer caching otimizado  
+✅ Python 3.11 slim base
 
-### Adicionar Novo Endpoint
+---
 
-- [Setup & Desenvolvimento](../setup/README.md)
+## 📊 Camada de Serviços (Services)
 
-1. **Schema** (`schemas/`)- [Histórico de Mudanças](../historical/)
+### ForecastService
 
-2. **Service** (`services/`)
+**Responsabilidade:** Orquestrar fetch de dados Stormglass, normalização e categorização.
 
-3. **Endpoint** (`api/`)---
+**Fluxo:**
+```
+1. fetch_raw()      → Busca dados brutos Stormglass API
+2. normalize()      → Converte em ForecastPoint
+3. generate()       → Retorna ForecastResponse completa
+```
 
-4. **Teste** (`tests/`)
+**Exemplo de Uso:**
+```python
+from app.services.forecastService import ForecastService
+from datetime import datetime, timezone, timedelta
 
-5. **Commit****Última atualização**: 30 de outubro de 2025
+service = ForecastService(
+    lat=38.6,
+    lon=-9.2,
+    start=datetime.now(timezone.utc),
+    end=datetime.now(timezone.utc) + timedelta(hours=48),
+    beach_facing_azimuth=90.0
+)
 
+response = service.generate(include_debug=True)
+print(f"Pontos: {len(response.points)}")
+```
 
-### Adicionar Nova Tabela
+---
 
-1. Criar em Supabase Dashboard
-2. Adicionar métodos em `SupabaseClient`
-3. Testar com mock mode
-4. Documentar em `models/documentation.py`
+### BeachOrientation
 
-### Executar Localmente
+**Responsabilidade:** Resolver orientação de praia através de queries ao Overpass API.
+
+**Fluxo:**
+```
+1. _overpass_query_coastline()  → Busca linhas de costa
+2. _closest_segment_point_and_tangent()  → Tangente mais próxima
+3. _is_point_water()  → Detecta água vs terra
+4. resolve()  → Retorna azimute e confiança
+```
+
+**Lógica de Detecção de Água:**
+- Query Overpass por elementos próximos
+- Análise de tags (water, waterway, natural=water, etc.)
+- Suposição: oceano aberto = nenhum elemento próximo
+
+**Exemplo de Uso:**
+```python
+from app.services.beachOrientationService import BeachOrientation
+
+svc = BeachOrientation()
+result = svc.resolve(lat=38.6, lon=-9.2)
+print(f"Azimute: {result['facing_azimuth']}°")
+print(f"Confiança: {result['confidence']}")
+```
+
+---
+
+### SupabaseClient
+
+**Responsabilidade:** Abstração CRUD para Supabase.
+
+**Operações:**
+- `get_beaches()` / `insert_beach()`
+- `get_forecasts()` / `insert_forecast()`
+- `get_user()` / `insert_user()`
+- `get_user_preferences()` / `upsert_user_preferences()`
+- `query_table()` - Genérico para qualquer tabela
+
+**Modo Mock:**
+```python
+client = SupabaseClient(use_mock=True)
+# Útil para testes sem conectar ao banco
+```
+
+---
+
+## 📝 Schemas (Pydantic Models)
+
+### forecastSchema.py
+
+```python
+class ForecastPoint(BaseModel):
+    """Um ponto de previsão horária"""
+    time: datetime
+    source: Optional[str]
+    waveHeight: Optional[float]
+    wavePeriod: Optional[float]
+    waveDirection: Optional[float]
+    windSpeed: Optional[float]
+    windDirection: Optional[float]
+    waterTemperature: Optional[float]
+
+class ForecastRequest(BaseModel):
+    """Input para /api/forecast/point"""
+    lat: float
+    lon: float
+    start: Optional[datetime] = None
+    end: Optional[datetime] = None
+    beach_facing_azimuth: Optional[float] = None
+
+class ForecastResponse(BaseModel):
+    """Output de /api/forecast/point"""
+    lat: float
+    lon: float
+    points: List[ForecastPoint]
+    metadata: Optional[Dict[str, Any]] = None
+    debug: Optional[Dict[str, Any]] = None
+```
+
+### beachOrientationSchema.py
+
+```python
+class OrientationRequest(BaseModel):
+    """Input para /api/beach/resolve"""
+    lat: float
+    lon: float
+
+class OrientationResponse(BaseModel):
+    """Output de /api/beach/resolve"""
+    lat: float
+    lon: float
+    facing_azimuth: Optional[float]
+    confidence: Literal["low", "medium", "high"]
+    note: Optional[str]
+    debug: Optional[Dict[str, Any]]
+```
+
+---
+
+## ⚙️ Configuração (config.py)
+
+**Padrão:** Singleton com `@lru_cache()`
+
+```python
+from app.config import get_settings
+
+settings = get_settings()  # Retorna instância cacheada
+print(settings.supabase_url)
+print(settings.stormglass_timeout)
+```
+
+**Validações Implementadas:**
+- Raios de busca positivos (beach_search_radii)
+- Distâncias positivas (projection_distance, water_detection_radius)
+- URLs obrigatórias
+- Timeouts razoáveis
+
+---
+
+## 🚀 Inicialização (main.py)
+
+**FastAPI Setup:**
+- Middleware CORS com `FRONTEND_ORIGIN`
+- Lifespan context manager (startup/shutdown)
+- Routers inclusos: forecast + beach
+- Health check em `/health`
+
+**Lifespan Events:**
+```python
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    logger.info("Starting SurfForecast API...")
+    yield
+    # Shutdown
+    logger.info("Shutting down SurfForecast API...")
+```
+
+---
+
+## 📋 Dependências (pyproject.toml)
+
+### Principais
+
+```
+fastapi==0.115.2          # Framework web
+uvicorn[standard]==0.32.0 # Servidor ASGI
+httpx==0.27.2             # Cliente HTTP
+```
+
+### Banco de Dados
+
+```
+supabase==2.4.2           # SDK Supabase
+psycopg2-binary==2.9.9    # Driver PostgreSQL
+gotrue==2.12.4            # Auth Supabase
+```
+
+### Dados & Geo
+
+```
+pydantic==2.9.2           # Validação
+numpy==1.25.2             # Computação numérica
+shapely==2.0.1            # Geometria (coastlines)
+pyproj==3.6.0             # Projeções geográficas
+```
+
+### Dev (opcional)
+
+```
+pytest==8.3.3
+pytest-asyncio==0.22.0
+pytest-mock==3.12.0
+```
+
+---
+
+## 🔄 Fluxo de Requisição Completo
+
+### Exemplo: POST /api/forecast/point
+
+```
+1. Cliente HTTP envia request
+   ↓
+2. FastAPI valida contra ForecastRequest (Pydantic)
+   ↓
+3. forecast_point() em forecastApi.py é chamado
+   ↓
+4. ForecastService instanciado com parâmetros
+   ↓
+5. service.generate() orquestra:
+   a. fetch_raw() → httpx request Stormglass
+   b. normalize() → converte JSON em ForecastPoint[]
+   c. Constrói ForecastResponse
+   ↓
+6. FastAPI serializa ForecastResponse em JSON
+   ↓
+7. Cliente recebe response com código 200
+```
+
+### Erros Esperados
+
+- **400**: Lat/Lon fora do intervalo válido
+- **502**: Stormglass indisponível (autenticação ou rede)
+- **500**: Erro inesperado (log disponível em stderr)
+
+---
+
+## 🛠️ Desenvolvimento & Debugging
+
+### Logging
+
+```python
+import logging
+logger = logging.getLogger(__name__)
+
+logger.info("Mensagem informativa")
+logger.warning("Aviso")
+logger.error("Erro capturado")
+logger.exception("Erro com traceback")
+```
+
+**Nível configurável:** `LOG_LEVEL` env var (DEBUG, INFO, WARNING, ERROR)
+
+### Modo Debug
 
 ```bash
-# Com reload automático
+# Iniciar com reload automático
+uvicorn app.main:app --reload --log-level debug
+```
+
+### Exemplo de Teste Local
+
+```bash
+# Terminal 1: Iniciar backend
 uvicorn app.main:app --reload
 
-# Com variáveis custom
-SUPABASE_URL=... SUPABASE_KEY=... uvicorn app.main:app --reload
+# Terminal 2: Fazer request
+curl -X POST http://localhost:8000/api/forecast/point \
+  -H "Content-Type: application/json" \
+  -d '{
+    "lat": 38.6,
+    "lon": -9.2,
+    "beach_facing_azimuth": 90.0
+  }'
 ```
 
 ---
 
-## 🔍 Troubleshooting
+## 📈 Performance & Caching
 
-### ImportError: repositories ou database
+### Cache Implementado
 
-**Solução:** Foram removidos em v0.2.0. Use `SupabaseClient`:
-```python
-# ❌ Antigo
-from app.repositories.forecast import ForecastRepository
+1. **Configuração (config.py)**
+   - Cached com `@lru_cache()` - Singleton pattern
+   - Evita re-parse de variáveis em cada request
 
-# ✅ Novo
-from app.services.supabase_client import SupabaseClient
-```
+2. **Dados Brutos (ForecastService)**
+   - TTL: `FORECAST_RAW_CACHE_TTL_SEC` (padrão 600s)
+   - Futuro: implementar Redis ou similar
 
-### SUPABASE_URL inválido
+### Otimizações
 
-**Solução:** Deve ser `https://seu-projeto.supabase.co`:
-```bash
-# ❌ Errado
-postgresql+asyncpg://user:pass@localhost/db
-
-# ✅ Correto
-https://gkvevvpupouczcmhnjsp.supabase.co
-```
-
-### Testes falhando com APIError
-
-**Solução:** Use mock mode (padrão em testes):
-```bash
-pytest tests/ -v  # Usa mock, passa sem Supabase real
-```
-
-### Conexão recusada localhost:5432
-
-**Solução:** Não precisa PostgreSQL local! Supabase gerencia:
-```bash
-# ❌ Desnecessário
-docker run -d postgres:14
-
-# ✅ Use Supabase (na nuvem)
-SUPABASE_URL=... uvicorn app.main:app --reload
-```
+- Prefer Stormglass sources (NOAA > meteo > sg)
+- Lazy evaluation em schemas Pydantic
+- Reuse GEOD instance em BeachOrientation
 
 ---
 
-## 📚 Referências Rápidas
+## 🗺️ Roadmap & TODOs
 
-| Tópico | Link |
-|--------|------|
-| FastAPI | https://fastapi.tiangolo.com |
-| Supabase Docs | https://supabase.com/docs |
-| Pydantic v2 | https://docs.pydantic.dev |
-| pytest | https://docs.pytest.org |
+### Em Progresso
+- ✅ Integração Supabase
+- ✅ API Forecast básica
+- ✅ API Beach Orientation
+- 🟡 Endpoint Chat (mock)
 
----
-
-## ✅ Checklist de Deploy
-
-- [ ] Todos os testes: `pytest tests/ -v` ✅
-- [ ] `.env` com credenciais Supabase
-- [ ] Schema criado em Supabase Dashboard
-- [ ] Variáveis de ambiente configuradas
-- [ ] `pyproject.toml` versão atualizada
+### Futuro
+- Redis cache distribuído
+- Rate limiting
+- Autenticação JWT completa
+- Webhook para notificações
+- GraphQL opcional
+- Métricas Prometheus
 
 ---
 
-## 📞 Documentação Relacionada
+## 🤝 Contribuindo
 
-- **[Documentação Principal](../../backend/README.md)** ⭐ COMPLETA
-- **[Setup Local](./QUICK_START.md)**
-- **[Histórico](../historical/INDEX.md)**
+Veja [Política de Contribuição de IA](.github/copilot-instructions.md).
+
+**Resumo:**
+1. Não editar main branch diretamente
+2. Testar antes e depois de mudanças
+3. Documentar reasoning de alterações
+4. Submeter PR para review
 
 ---
 
-**Última atualização:** 31 de outubro de 2025  
-**Versão:** 0.2.0 com Supabase  
-**Status:** ✅ Production-ready
+## 📞 Suporte & Issues
+
+**Problemas Comuns:**
+
+| Erro | Causa | Solução |
+|------|-------|---------|
+| 403 Stormglass | API key inválida | Verificar `STORMGLASS_API_KEY` |
+| CORS error | Frontend em origin não autorizada | Verificar `FRONTEND_ORIGIN` |
+| Connection refused | Backend não rodando | `uvicorn app.main:app` |
+| Timeout Overpass | API sobrecarregada | Aumentar `OVERPASS_TIMEOUT_SEC` |
+
+---
+
+## 📄 Licença
+
+Parte do projeto SurForecast. Consulte LICENSE.md no raiz do repositório.
+
+---
+
+**Última Atualização:** 1 de novembro de 2025  
+**Autor:** Backend Team  
+**Status:** Em Desenvolvimento Ativo
