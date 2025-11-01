@@ -3,6 +3,7 @@ import httpx
 from datetime import datetime, timezone, timedelta
 from unittest.mock import Mock, AsyncMock, patch
 import os
+import uuid
 
 from app.services.forecastService import ForecastService
 from app.services.supabase_client import SupabaseClient
@@ -814,6 +815,209 @@ def make_sync_get_error():
 
 
 # ============================================================================
+# SUPABASE TEST DATA & FACTORIES
+# ============================================================================
+
+def make_mock_beach(beach_id: int = 1, name: str = None, **overrides) -> dict:
+    """
+    Factory para criar dados fake de praia.
+    
+    Args:
+        beach_id: ID da praia (padrão: 1)
+        name: Nome da praia (padrão: "Praia {beach_id}")
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de praia
+    """
+    base = {
+        "id": beach_id,
+        "name": name or f"Praia {beach_id}",
+        "latitude": 38.6 + (beach_id * 0.1),
+        "longitude": -9.2 - (beach_id * 0.1),
+        "orientation": 90.0 * beach_id,
+        "country": "Portugal",
+        "region": "Setúbal" if beach_id % 2 == 0 else "Cascais",
+        "difficulty_level": "beginner" if beach_id % 2 == 0 else "advanced",
+    }
+    base.update(overrides)
+    return base
+
+
+def make_mock_forecast(
+    beach_id: int = 1,
+    forecast_id: int = 1,
+    wave_height: float = 1.5,
+    **overrides
+) -> dict:
+    """
+    Factory para criar dados fake de previsão.
+    
+    Args:
+        beach_id: ID da praia (padrão: 1)
+        forecast_id: ID da previsão (padrão: 1)
+        wave_height: Altura da onda (padrão: 1.5)
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de previsão
+    """
+    base = {
+        "id": forecast_id,
+        "beach_id": beach_id,
+        "wave_height": wave_height,
+        "wave_period": 8.0 + (forecast_id * 0.5),
+        "wind_speed": 15.0 + (forecast_id * 2),
+        "wind_direction": 270.0,
+        "condition": "good" if wave_height < 2.0 else "excellent",
+        "forecast_time": datetime.now(timezone.utc).isoformat(),
+    }
+    base.update(overrides)
+    return base
+
+
+def make_mock_user(user_id: str = None, email: str = None, **overrides) -> dict:
+    """
+    Factory para criar dados fake de usuário.
+    
+    Args:
+        user_id: ID do usuário (padrão: uuid aleatório)
+        email: Email do usuário (padrão: "test@example.com")
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de usuário
+    """
+    uid = user_id or str(uuid.uuid4())
+    base = {
+        "id": uid,
+        "email": email or "test@example.com",
+        "username": "testuser",
+        "full_name": "Test User",
+        "role": "user",
+        "is_active": True,
+    }
+    base.update(overrides)
+    return base
+
+
+def make_mock_user_preferences(
+    user_id: str = None,
+    pref_id: str = None,
+    **overrides
+) -> dict:
+    """
+    Factory para criar dados fake de preferências de usuário.
+    
+    Args:
+        user_id: ID do usuário (padrão: uuid aleatório)
+        pref_id: ID das preferências (padrão: uuid aleatório)
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de preferências
+    """
+    base = {
+        "id": pref_id or str(uuid.uuid4()),
+        "user_id": user_id or str(uuid.uuid4()),
+        "favorite_beaches": ["1", "2"],
+        "preferred_conditions": ["good", "excellent"],
+        "notification_frequency": "daily",
+        "email_notifications": True,
+    }
+    base.update(overrides)
+    return base
+
+
+class MockSupabaseProvider:
+    """
+    Provedor de dados fake para SupabaseClient em modo mock.
+    
+    Este é um exemplo de mock_provider que pode ser passado para SupabaseClient.
+    Implementa a interface necessária: get_beaches(), get_beach(), etc.
+    
+    Uso:
+        provider = MockSupabaseProvider()
+        client = SupabaseClient(use_mock=True, mock_provider=provider)
+        beaches = await client.get_beaches()  # Retorna dados fake
+    """
+    
+    def __init__(self, beaches: list = None, forecasts: list = None, users: dict = None):
+        """
+        Inicializa o provedor mock.
+        
+        Args:
+            beaches: Lista de praias fake (padrão: cria 2 praias)
+            forecasts: Lista de previsões fake (padrão: cria 2 previsões)
+            users: Dict {user_id: user_data} (padrão: vazio)
+        """
+        if beaches is None:
+            beaches = [
+                make_mock_beach(beach_id=1, name="Praia da Costa da Caparica"),
+                make_mock_beach(beach_id=2, name="Praia de Guincho"),
+            ]
+        if forecasts is None:
+            forecasts = [
+                make_mock_forecast(beach_id=1, forecast_id=1),
+                make_mock_forecast(beach_id=2, forecast_id=2),
+            ]
+        
+        self.beaches = beaches
+        self.forecasts = forecasts
+        self.users = users or {}
+        self.preferences = {}
+    
+    def get_beaches(self) -> list:
+        """Retorna todas as praias"""
+        return self.beaches
+    
+    def get_beach(self, beach_id: int) -> dict:
+        """Retorna uma praia específica"""
+        return next((b for b in self.beaches if b["id"] == beach_id), None)
+    
+    def get_beach_by_coordinates(self, lat: float, lon: float) -> dict:
+        """Retorna praia por coordenadas"""
+        return next(
+            (b for b in self.beaches if b["latitude"] == lat and b["longitude"] == lon),
+            None
+        )
+    
+    def get_beach_by_name(self, name: str) -> dict:
+        """Retorna praia por nome"""
+        return next((b for b in self.beaches if b.get("name") == name), None)
+    
+    def get_forecasts(self, beach_id: int = None) -> list:
+        """Retorna previsões, opcionalmente filtradas por beach_id"""
+        if beach_id is None:
+            return self.forecasts
+        return [f for f in self.forecasts if f["beach_id"] == beach_id]
+    
+    def get_user(self, user_id: str) -> dict:
+        """Retorna um usuário"""
+        return self.users.get(user_id, make_mock_user(user_id=user_id))
+    
+    def get_user_preferences(self, user_id: str) -> dict:
+        """Retorna preferências de um usuário"""
+        return self.preferences.get(user_id, make_mock_user_preferences(user_id=user_id))
+    
+    def add_beach(self, beach: dict):
+        """Adiciona uma praia ao provedor"""
+        self.beaches.append(beach)
+    
+    def add_forecast(self, forecast: dict):
+        """Adiciona uma previsão ao provedor"""
+        self.forecasts.append(forecast)
+    
+    def add_user(self, user: dict):
+        """Adiciona um usuário ao provedor"""
+        self.users[user["id"]] = user
+    
+    def set_user_preferences(self, user_id: str, prefs: dict):
+        """Define preferências para um usuário"""
+        self.preferences[user_id] = prefs
+
+
+# ============================================================================
 # FIXTURES
 # ============================================================================
 
@@ -860,52 +1064,56 @@ def mock_supabase_client():
     
     # Mock methods for beaches
     client.get_beaches = AsyncMock(return_value=[
-        {
-            "id": "beach_1",
-            "name": "Costa da Caparica",
-            "latitude": 38.67943,
-            "longitude": -9.33525,
-            "orientation": 203.24,
-        }
+        make_mock_beach(beach_id=1, name="Costa da Caparica"),
     ])
     
     # Mock methods for forecasts
     client.get_forecasts = AsyncMock(return_value=[
-        {
-            "id": "forecast_1",
-            "beach_id": "beach_1",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "wave_height": 1.5,
-        }
+        make_mock_forecast(beach_id=1, forecast_id=1),
     ])
     
     # Mock methods for users
-    client.get_user = AsyncMock(return_value={
-        "id": "user_1",
-        "email": "test@example.com",
-    })
+    client.get_user = AsyncMock(return_value=make_mock_user())
     
     # Mock methods for preferences
-    client.get_user_preferences = AsyncMock(return_value={
-        "user_id": "user_1",
-        "preferred_beaches": ["beach_1"],
-    })
+    client.get_user_preferences = AsyncMock(
+        return_value=make_mock_user_preferences()
+    )
     
     return client
 
 
 @pytest.fixture
-def supabase_client_in_mock_mode():
+def supabase_client_with_mock_provider():
     """
     Provides a real SupabaseClient instance configured in mock mode.
-    All database operations return mock data without connecting to Supabase.
+    Uses a MockSupabaseProvider to generate test data.
+    
+    Uso:
+        client = supabase_client_with_mock_provider
+        beaches = await client.get_beaches()
     """
+    provider = MockSupabaseProvider()
     client = SupabaseClient(
-        supabase_url="https://mock.supabase.co",
-        supabase_key="mock_key",
-        use_mock_mode=True,
+        url="https://mock.supabase.co",
+        key="mock_key",
+        use_mock=True,
+        mock_provider=provider,
     )
     return client
+
+
+@pytest.fixture
+def mock_supabase_provider():
+    """
+    Provides a MockSupabaseProvider that can be customized and passed to SupabaseClient.
+    
+    Uso:
+        provider = mock_supabase_provider
+        provider.add_beach(make_mock_beach(beach_id=3, name="Custom Beach"))
+        client = SupabaseClient(use_mock=True, mock_provider=provider)
+    """
+    return MockSupabaseProvider()
 
 
 # ============================================================================

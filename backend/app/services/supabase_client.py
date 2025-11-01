@@ -15,11 +15,15 @@ Uso:
     
     # Com mock (para testes)
     mock_client = SupabaseClient(url, key, use_mock=True)
+    
+Nota sobre mocks:
+    Os dados de teste são definidos em conftest.py usando fixtures e factories.
+    O SupabaseClient com use_mock=True retorna dados simples do mock_provider.
 """
 
 import os
 import logging
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Callable
 from datetime import datetime, timezone
 
 try:
@@ -36,11 +40,27 @@ class SupabaseClientError(Exception):
     pass
 
 
+class MockDataProvider:
+    """
+    Provedor simples de dados fake para testes.
+    
+    Pode ser substituído por um object com a mesma interface nos testes.
+    Interface esperada:
+        - get_beaches() -> List[Dict]
+        - get_beach(beach_id) -> Dict | None
+        - get_forecasts(beach_id) -> List[Dict]
+        - get_user(user_id) -> Dict
+        - get_user_preferences(user_id) -> Dict
+    """
+    pass
+
+
 class SupabaseClient:
     """
     Wrapper sobre Supabase Client para operações de banco de dados.
     
     Suporta modo mock para testes sem conectar ao banco real.
+    Em modo mock, usa um mock_provider passado ou cria um padrão.
     """
     
     def __init__(
@@ -48,6 +68,7 @@ class SupabaseClient:
         url: Optional[str] = None,
         key: Optional[str] = None,
         use_mock: bool = False,
+        mock_provider: Optional[Any] = None,
     ):
         """
         Inicializa o cliente Supabase.
@@ -56,9 +77,13 @@ class SupabaseClient:
             url: URL do projeto Supabase (padrão: SUPABASE_URL env var)
             key: Chave API do Supabase (padrão: SUPABASE_KEY env var)
             use_mock: Se True, usa dados fake para testes
+            mock_provider: Objeto que fornece dados fake. Se None e use_mock=True,
+                          cria um MockDataProvider padrão. Deve implementar os métodos
+                          necessários (get_beaches, get_beach, etc.)
         """
         self.use_mock = use_mock
         self.client = None
+        self.mock_provider = mock_provider
         
         if not use_mock:
             # Usar credenciais do env se não fornecidas
@@ -80,7 +105,7 @@ class SupabaseClient:
             self.client = create_client(url, key)
             logger.info(f"✅ Cliente Supabase conectado: {url}")
         else:
-            logger.info("⚠️  Modo MOCK ativado - usando dados fake")
+            logger.info("⚠️  Modo MOCK ativado - usando mock_provider")
     
     # ========================================================================
     # BEACHES OPERATIONS
@@ -89,7 +114,8 @@ class SupabaseClient:
     async def get_beaches(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Busca todas as praias"""
         if self.use_mock:
-            return self._mock_beaches()
+            result = self.mock_provider.get_beaches() if self.mock_provider else []
+            return result[:limit]
         
         try:
             response = self.client.table("beaches").select().limit(limit).execute()
@@ -101,8 +127,7 @@ class SupabaseClient:
     async def get_beach(self, beach_id: int) -> Dict[str, Any]:
         """Busca uma praia específica"""
         if self.use_mock:
-            beaches = self._mock_beaches()
-            return next((b for b in beaches if b["id"] == beach_id), None)
+            return self.mock_provider.get_beach(beach_id) if self.mock_provider else None
         
         try:
             response = (
@@ -141,8 +166,9 @@ class SupabaseClient:
             Dados da praia encontrada ou None
         """
         if self.use_mock:
-            beaches = self._mock_beaches()
-            return next((b for b in beaches if b["latitude"] == lat and b["longitude"] == lon), None)
+            if self.mock_provider and hasattr(self.mock_provider, 'get_beach_by_coordinates'):
+                return self.mock_provider.get_beach_by_coordinates(lat, lon)
+            return None
         
         try:
             response = (
@@ -168,8 +194,9 @@ class SupabaseClient:
             Dados da praia encontrada ou None
         """
         if self.use_mock:
-            beaches = self._mock_beaches()
-            return next((b for b in beaches if b.get("name") == name), None)
+            if self.mock_provider and hasattr(self.mock_provider, 'get_beach_by_name'):
+                return self.mock_provider.get_beach_by_name(name)
+            return None
         
         try:
             response = (
@@ -204,7 +231,8 @@ class SupabaseClient:
             end_time: Hora de fim (opcional)
         """
         if self.use_mock:
-            return self._mock_forecasts(beach_id)
+            result = self.mock_provider.get_forecasts(beach_id) if self.mock_provider else []
+            return result[:limit]
         
         try:
             query = self.client.table("forecasts").select()
@@ -243,7 +271,7 @@ class SupabaseClient:
     async def get_user(self, user_id: str) -> Dict[str, Any]:
         """Busca um usuário por ID"""
         if self.use_mock:
-            return self._mock_user(user_id)
+            return self.mock_provider.get_user(user_id) if self.mock_provider else {}
         
         try:
             response = (
@@ -278,7 +306,7 @@ class SupabaseClient:
     async def get_user_preferences(self, user_id: str) -> Dict[str, Any]:
         """Busca preferências de um usuário"""
         if self.use_mock:
-            return self._mock_user_preferences(user_id)
+            return self.mock_provider.get_user_preferences(user_id) if self.mock_provider else {}
         
         try:
             response = (
@@ -346,86 +374,4 @@ class SupabaseClient:
             logger.error(f"Erro ao buscar {table_name}: {e}")
             raise SupabaseClientError(f"Falha ao buscar {table_name}: {e}")
     
-    # ========================================================================
-    # MOCK DATA (para testes)
-    # ========================================================================
-    
-    @staticmethod
-    def _mock_beaches() -> List[Dict[str, Any]]:
-        """Retorna praias fake para testes"""
-        return [
-            {
-                "id": 1,
-                "name": "Praia da Costa da Caparica",
-                "latitude": 38.6,
-                "longitude": -9.2,
-                "orientation": 90.0,
-                "country": "Portugal",
-                "region": "Setúbal",
-                "difficulty_level": "beginner",
-            },
-            {
-                "id": 2,
-                "name": "Praia de Guincho",
-                "latitude": 38.76,
-                "longitude": -9.48,
-                "orientation": 180.0,
-                "country": "Portugal",
-                "region": "Cascais",
-                "difficulty_level": "advanced",
-            },
-        ]
-    
-    @staticmethod
-    def _mock_forecasts(beach_id: Optional[int] = None) -> List[Dict[str, Any]]:
-        """Retorna previsões fake para testes"""
-        forecasts = [
-            {
-                "id": 1,
-                "beach_id": 1,
-                "wave_height": 1.5,
-                "wave_period": 8.0,
-                "wind_speed": 15.0,
-                "wind_direction": 270.0,
-                "condition": "good",
-                "forecast_time": datetime.now(timezone.utc).isoformat(),
-            },
-            {
-                "id": 2,
-                "beach_id": 2,
-                "wave_height": 2.5,
-                "wave_period": 10.0,
-                "wind_speed": 20.0,
-                "wind_direction": 180.0,
-                "condition": "excellent",
-                "forecast_time": datetime.now(timezone.utc).isoformat(),
-            },
-        ]
-        
-        if beach_id:
-            return [f for f in forecasts if f["beach_id"] == beach_id]
-        return forecasts
-    
-    @staticmethod
-    def _mock_user(user_id: str) -> Dict[str, Any]:
-        """Retorna usuário fake para testes"""
-        return {
-            "id": user_id,
-            "email": "test@example.com",
-            "username": "testuser",
-            "full_name": "Test User",
-            "role": "user",
-            "is_active": True,
-        }
-    
-    @staticmethod
-    def _mock_user_preferences(user_id: str) -> Dict[str, Any]:
-        """Retorna preferências fake para testes"""
-        return {
-            "id": "pref-001",
-            "user_id": user_id,
-            "favorite_beaches": ["1", "2"],
-            "preferred_conditions": ["good", "excellent"],
-            "notification_frequency": "daily",
-            "email_notifications": True,
-        }
+

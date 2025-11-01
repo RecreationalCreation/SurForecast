@@ -67,24 +67,29 @@ While contributing, the AI must always operate in safe mode, following these res
 
 🚫 Never perform automatic or silent commits.
 
-🗂️ 6. Change Documentation (Explanation File)
+🗂️ 6. Change Documentation (Explanation File) — Revised Rule
 
-After any significant modification, the AI must:
+After completing a new feature, bug fix, or functionality, the AI must:
 
-Create a Markdown (.md) file inside the /DOCS folder, located at the project root.
+Create only one Markdown (.md) file describing all related changes for that functionality.
 
-Never save Markdown files outside this folder.
+Never create multiple CHANGES files for the same feature, even if it spans multiple commits or code files.
 
-If the folder doesn’t exist, create it before generating any documentation.
+Always place the file inside the /DOCS folder at the project root.
 
-The file must follow this naming format:
+If the folder doesn’t exist, create it before generating the documentation.
 
-CHANGES_<date>_<short-description>.md
+File naming format:
 
+CHANGES_<date>_<feature-name>.md
+
+Example:
+
+CHANGES_2025-11-01_authentication-module.md
 
 The file must include:
 
-A detailed description of all modifications.
+A detailed description of all modifications for that functionality.
 
 The reasoning and motivation behind each change.
 
@@ -94,11 +99,13 @@ References to modified files and functions.
 
 (Optional) Suggestions for future improvements.
 
-For new major modifications:
+Important:
 
-Update the existing CHANGES file, replacing it entirely.
+Only one active CHANGES file should exist per functionality at a time.
 
-Ensure that only one active CHANGES file exists at a time inside the /DOCS folder.
+If the feature evolves (e.g., v2 of authentication), the previous file may be archived and replaced by a new one.
+
+Small fixes related to the same feature should update the same CHANGES file instead of creating a new one.
 
 🔍 7. Human Review
 

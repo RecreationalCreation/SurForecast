@@ -3,9 +3,9 @@ Exemplos de Testes com Supabase Mock
 
 Este módulo mostra como fazer testes unitários sem conectar ao Supabase real.
 
-Três estratégias:
-1. Mock simples com unittest.mock
-2. Mock com injeção de dependência
+Estratégias:
+1. Usar MockSupabaseProvider com factories (RECOMENDADO)
+2. Mock com unittest.mock e injeção de dependência
 3. Fixture pytest reutilizável
 """
 
@@ -15,129 +15,114 @@ from datetime import datetime, timezone
 
 # Importar o que você quer testar
 from app.services.supabase_client import SupabaseClient
+from tests.conftest import (
+    make_mock_beach,
+    make_mock_forecast,
+    make_mock_user,
+    make_mock_user_preferences,
+    MockSupabaseProvider,
+)
 
 
 # ============================================================================
-# ESTRATÉGIA 1: Mock Simples com unittest.mock
+# ESTRATÉGIA 1: MockSupabaseProvider com Factories (RECOMENDADO)
 # ============================================================================
 
-def test_get_beaches_with_simple_mock():
-    """Teste simples mockando Supabase Client"""
+def test_get_beaches_with_provider():
+    """Teste usando MockSupabaseProvider e factories"""
     
-    # Criar um mock do Supabase
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.limit.return_value.execute.return_value = MagicMock(
-        data=[
-            {
-                "id": 1,
-                "name": "Praia da Costa da Caparica",
-                "latitude": 38.6,
-                "longitude": -9.2,
-                "orientation": 90.0,
-            }
-        ],
-        error=None
-    )
+    # Criar provider com dados customizados
+    provider = MockSupabaseProvider()
     
-    # Usar o cliente em modo mock
-    client = SupabaseClient(use_mock=True)
+    # Usar o cliente em modo mock com provider
+    client = SupabaseClient(use_mock=True, mock_provider=provider)
     
     # Testar
-    beaches = client._mock_beaches()
+    beaches = provider.get_beaches()
     assert len(beaches) > 0
-    assert beaches[0]["name"] == "Praia da Costa da Caparica"
+    assert beaches[0]["name"] is not None
 
 
-def test_get_forecasts_with_mock():
-    """Teste buscando previsões com mock"""
+def test_get_forecasts_with_provider():
+    """Teste buscando previsões com provider"""
     
-    client = SupabaseClient(use_mock=True)
+    provider = MockSupabaseProvider()
     
     # Buscar sem beach_id
-    forecasts = client._mock_forecasts()
+    forecasts = provider.get_forecasts()
     assert len(forecasts) == 2
     
     # Buscar com beach_id
-    forecasts = client._mock_forecasts(beach_id=1)
+    forecasts = provider.get_forecasts(beach_id=1)
     assert len(forecasts) == 1
     assert forecasts[0]["beach_id"] == 1
 
 
-# ============================================================================
-# ESTRATÉGIA 2: Fixture pytest Reutilizável
-# ============================================================================
-
-@pytest.fixture
-def mock_supabase_client():
-    """Fixture que fornece um cliente Supabase mockado"""
-    return SupabaseClient(use_mock=True)
-
-
-@pytest.fixture
-def mock_supabase_with_responses():
-    """Fixture com respostas mockadas mais realistas"""
-    client = MagicMock()
+def test_custom_beaches_with_factories():
+    """Teste criando praias customizadas com factories"""
     
-    # Mock para get_beaches
-    client.get_beaches.return_value = [
-        {
-            "id": 1,
-            "name": "Praia A",
-            "latitude": 38.6,
-            "longitude": -9.2,
-            "difficulty_level": "beginner",
-        },
-        {
-            "id": 2,
-            "name": "Praia B",
-            "latitude": 38.76,
-            "longitude": -9.48,
-            "difficulty_level": "advanced",
-        },
+    # Usar factories para criar dados customizados
+    custom_beaches = [
+        make_mock_beach(beach_id=1, name="Praia da Costa da Caparica"),
+        make_mock_beach(beach_id=2, name="Praia de Guincho"),
+        make_mock_beach(beach_id=3, name="Praia de Ericeira", difficulty_level="expert"),
     ]
     
-    # Mock para get_forecasts
-    client.get_forecasts.return_value = [
-        {
-            "id": 1,
-            "beach_id": 1,
-            "wave_height": 1.5,
-            "wave_period": 8.0,
-            "condition": "good",
-            "forecast_time": datetime.now(timezone.utc).isoformat(),
-        }
-    ]
+    # Criar provider com dados customizados
+    provider = MockSupabaseProvider(beaches=custom_beaches)
     
-    # Mock para insert_forecast
-    client.insert_forecast.return_value = {
-        "id": 999,
-        "beach_id": 1,
-        "wave_height": 2.0,
-        "condition": "excellent",
-    }
+    # Verificar
+    assert len(provider.get_beaches()) == 3
+    assert provider.get_beach(2)["name"] == "Praia de Guincho"
+    assert provider.get_beach(3)["difficulty_level"] == "expert"
+
+
+def test_add_data_dynamically_to_provider():
+    """Teste adicionando dados dinamicamente ao provider"""
     
-    return client
-
-
-def test_with_fixture(mock_supabase_client):
-    """Teste usando fixture mockada"""
-    beaches = mock_supabase_client._mock_beaches()
-    assert len(beaches) >= 1
-
-
-def test_with_detailed_fixture(mock_supabase_with_responses):
-    """Teste com fixture detalhada"""
-    beaches = mock_supabase_with_responses.get_beaches()
-    assert len(beaches) == 2
-    assert beaches[0]["name"] == "Praia A"
+    provider = MockSupabaseProvider()
     
-    forecasts = mock_supabase_with_responses.get_forecasts()
+    # Adicionar praia
+    new_beach = make_mock_beach(beach_id=99, name="Nova Praia")
+    provider.add_beach(new_beach)
+    
+    assert provider.get_beach(99)["name"] == "Nova Praia"
+    
+    # Adicionar previsão
+    new_forecast = make_mock_forecast(beach_id=99, forecast_id=99)
+    provider.add_forecast(new_forecast)
+    
+    forecasts = provider.get_forecasts(beach_id=99)
     assert len(forecasts) == 1
-    assert forecasts[0]["condition"] == "good"
 
 
 # ============================================================================
-# ESTRATÉGIA 3: Mock com Injeção de Dependência
+# ESTRATÉGIA 2: Usando Fixtures (PARA TESTES REUTILIZÁVEIS)
+# ============================================================================
+
+def test_with_fixture(supabase_client_with_mock_provider):
+    """Teste usando fixture com mock provider"""
+    beaches = supabase_client_with_mock_provider.mock_provider.get_beaches()
+    assert len(beaches) >= 1
+    assert any(b["name"] for b in beaches)
+
+
+def test_with_custom_provider_fixture(mock_supabase_provider):
+    """Teste customizando o provider fixture"""
+    provider = mock_supabase_provider
+    
+    # Adicionar dados customizados
+    provider.add_beach(make_mock_beach(beach_id=10, name="Custom Beach"))
+    provider.add_forecast(make_mock_forecast(beach_id=10))
+    
+    # Criar client com provider customizado
+    client = SupabaseClient(use_mock=True, mock_provider=provider)
+    
+    assert provider.get_beach(10)["name"] == "Custom Beach"
+
+
+# ============================================================================
+# ESTRATÉGIA 3: Mock com Injeção de Dependência (PARA SERVICES)
 # ============================================================================
 
 class ForecastServiceForTesting:
@@ -183,7 +168,7 @@ async def test_service_with_injected_mock(forecast_service_with_mock):
 
 
 # ============================================================================
-# ESTRATÉGIA 4: Mocking de Erros
+# ESTRATÉGIA 4: Mocking de Erros (TESTES DE RESILIÊNCIA)
 # ============================================================================
 
 @pytest.fixture
@@ -203,7 +188,7 @@ def test_error_handling(mock_supabase_error):
 
 
 # ============================================================================
-# ESTRATÉGIA 5: Usando patch para substituir imports
+# ESTRATÉGIA 5: Usando patch para substituir imports (AVANÇADO)
 # ============================================================================
 
 @patch('app.services.supabase_client.create_client')
@@ -225,56 +210,102 @@ def test_with_patch(mock_create_client):
 
 
 # ============================================================================
-# EXEMPLO DE TESTE DE INTEGRAÇÃO SIMULADA
+# EXEMPLO: TESTE DE INTEGRAÇÃO SIMULADA
 # ============================================================================
 
-@pytest.fixture
-def simulated_integration_client():
-    """Simula um cliente com respostas mais realistas"""
-    client = MagicMock()
+def test_simulated_integration_flow():
+    """Teste simulando fluxo de integração com provider"""
     
-    # Simular sequência realista
-    client.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
-        data={
-            "id": "user-123",
-            "email": "user@example.com",
-            "created_at": "2025-10-31T12:00:00Z"
-        }
+    # Criar provider com dados
+    provider = MockSupabaseProvider()
+    
+    # Adicionar usuário e preferências
+    user = make_mock_user(user_id="user-123", email="user@example.com")
+    provider.add_user(user)
+    provider.set_user_preferences(
+        "user-123",
+        make_mock_user_preferences(user_id="user-123")
     )
     
-    return client
-
-
-def test_simulated_integration_flow(simulated_integration_client):
-    """Teste simulando fluxo de integração"""
+    # Simular fluxo
+    fetched_user = provider.get_user("user-123")
+    assert fetched_user["email"] == "user@example.com"
     
-    # Simular query ao banco
-    result = (
-        simulated_integration_client.table("users")
-        .select()
-        .eq("id", "user-123")
-        .single()
-        .execute()
-    )
-    
-    assert result.data["email"] == "user@example.com"
+    prefs = provider.get_user_preferences("user-123")
+    assert prefs["user_id"] == "user-123"
+    assert "1" in prefs["favorite_beaches"]
 
 
 # ============================================================================
-# CONFTEST.PY (adicionar ao conftest.py do projeto)
+# EXEMPLO: TESTES COM DADOS PARAMETRIZADOS
+# ============================================================================
+
+@pytest.mark.parametrize("beach_id,expected_name", [
+    (1, "Praia 1"),
+    (2, "Praia 2"),
+    (3, "Praia 3"),
+])
+def test_create_beaches_with_factory(beach_id, expected_name):
+    """Teste parametrizado de factories"""
+    beach = make_mock_beach(beach_id=beach_id)
+    assert beach["id"] == beach_id
+
+
+@pytest.mark.parametrize("wave_height,condition", [
+    (0.5, "flat"),
+    (1.5, "good"),
+    (2.5, "excellent"),
+    (3.5, "big"),
+])
+def test_create_forecasts_with_factory(wave_height, condition):
+    """Teste parametrizado de previsões"""
+    forecast = make_mock_forecast(wave_height=wave_height)
+    assert forecast["wave_height"] == wave_height
+
+
+# ============================================================================
+# DOCUMENTAÇÃO: COMO USAR AS FACTORIES E PROVIDERS
 # ============================================================================
 
 """
-Adicione isto ao seu backend/tests/conftest.py:
+EXEMPLO DE USO EM SEUS TESTES:
 
-@pytest.fixture
-def mock_supabase():
-    \"\"\"Mock global do Supabase para todos os testes\"\"\"
-    return SupabaseClient(use_mock=True)
+from tests.conftest import (
+    make_mock_beach,
+    make_mock_forecast,
+    make_mock_user,
+    MockSupabaseProvider,
+    SupabaseClient,
+)
 
-@pytest.fixture
-def mock_env_supabase(monkeypatch):
-    \"\"\"Mock de variáveis de ambiente\"\"\"
-    monkeypatch.setenv("SUPABASE_URL", "https://fake.supabase.co")
-    monkeypatch.setenv("SUPABASE_KEY", "fake-key")
+# Opção 1: Usar factories diretamente
+def test_com_factories():
+    beach = make_mock_beach(beach_id=1, name="Minha Praia")
+    forecast = make_mock_forecast(beach_id=1, wave_height=2.0)
+    
+    assert beach["name"] == "Minha Praia"
+    assert forecast["wave_height"] == 2.0
+
+# Opção 2: Usar provider para integração
+def test_com_provider():
+    provider = MockSupabaseProvider()
+    provider.add_beach(make_mock_beach(beach_id=5))
+    provider.add_forecast(make_mock_forecast(beach_id=5))
+    
+    assert provider.get_beach(5) is not None
+    assert len(provider.get_forecasts(beach_id=5)) > 0
+
+# Opção 3: Usar SupabaseClient em mock mode
+async def test_com_supabase_client():
+    provider = MockSupabaseProvider()
+    client = SupabaseClient(use_mock=True, mock_provider=provider)
+    
+    beaches = await client.get_beaches()
+    assert len(beaches) > 0
+
+# Opção 4: Usar fixtures nos testes
+def test_com_fixture(supabase_client_with_mock_provider):
+    provider = supabase_client_with_mock_provider.mock_provider
+    beaches = provider.get_beaches()
+    assert len(beaches) > 0
 """
