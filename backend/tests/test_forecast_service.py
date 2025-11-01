@@ -46,7 +46,6 @@ def test_generate_with_debug_info(monkeypatch, forecast_service):
     assert response.debug is not None
     assert "raw_points_count" in response.debug
     assert "normalized_points" in response.debug
-    # Note: categorized_points is still tracked but no categorization happens now
     assert response.points is not None
     assert len(response.points) > 0
 
@@ -83,71 +82,6 @@ def test_normalize_handles_empty_data(forecast_service):
     assert isinstance(points, list)
     assert len(points) == 0
 
-
-# ============================================================================
-# CATEGORIZATION TESTS
-# ============================================================================
-# ============================================================================
-# CONDITION CATEGORIZATION TESTS
-# ============================================================================
-
-def test_categorize_conditions_complete(forecast_service):
-    """Test condition categorization - now simplified (no categorization added)"""
-    p = ForecastPoint(
-        time=datetime.now(timezone.utc),
-        waveHeight=2.0,
-        wavePeriod=12.0,
-        waveDirection=200.0,
-        windSpeed=4.0,
-        windDirection=120.0,
-    )
-    beach_azimuth = 225.0
-    
-    categorized = forecast_service.categorize_conditions(p, beach_azimuth)
-    
-    # Categorization is now AI layer responsibility
-    # Method just returns the ForecastPoint unchanged
-    assert categorized.waveHeight == 2.0
-    assert categorized.wavePeriod == 12.0
-    assert categorized.windSpeed == 4.0
-    assert categorized is p  # Same object returned
-
-
-def test_categorize_conditions_partial_data(forecast_service):
-    """Test condition categorization with partial data - now simplified"""
-    p = ForecastPoint(
-        time=datetime.now(timezone.utc),
-        waveHeight=1.0,
-        wavePeriod=None,
-        waveDirection=None,
-        windSpeed=6.0,
-        windDirection=90.0,
-    )
-    
-    categorized = forecast_service.categorize_conditions(p, 180.0)
-    
-    # Categorization is now AI layer responsibility
-    assert categorized.waveHeight == 1.0
-    assert categorized.windSpeed == 6.0
-    assert categorized is p  # Same object returned
-
-
-def test_categorize_conditions_no_beach_azimuth(forecast_service):
-    """Test condition categorization without beach azimuth - now simplified"""
-    p = ForecastPoint(
-        time=datetime.now(timezone.utc),
-        waveHeight=1.5,
-        wavePeriod=8.0,
-        windSpeed=3.0,
-    )
-    
-    categorized = forecast_service.categorize_conditions(p, None)
-    
-    # Categorization is now AI layer responsibility
-    assert categorized.waveHeight == 1.5
-    assert categorized.wavePeriod == 8.0
-    assert categorized.windSpeed == 3.0
-    assert categorized is p  # Same object returned
 
 
 # ============================================================================
