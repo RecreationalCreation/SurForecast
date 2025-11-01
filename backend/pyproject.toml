@@ -24,8 +24,7 @@ dependencies = [
   "pyproj==3.6.0",
   
   # Supabase (Database + API)
-  "supabase==2.4.2",
-  "gotrue==2.12.4",
+  "supabase==2.8.1",
   
   # Database
   "psycopg2-binary==2.9.9",
