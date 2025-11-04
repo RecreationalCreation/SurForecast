@@ -422,12 +422,6 @@ class BeachOrientation:
             "region": region
         }
 
- 
-# Backwards-compatible module-level function used across the codebase/tests
-def resolve_beach_orientation(lat: float, lon: float) -> Dict:
-    svc = BeachOrientation()
-    return svc.resolve(lat, lon)
-
 
 def get_beach_name(lat: float, lon: float, search_radius: int = 500) -> Optional[str]:
     """
