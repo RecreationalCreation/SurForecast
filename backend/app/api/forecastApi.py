@@ -136,13 +136,13 @@ async def forecast_point(
             for f in cached_forecasts:
                 point = ForecastPoint(
                     time=datetime.fromisoformat(f["forecast_time"]),
-                    source=f.get("source", "stormglass"),
+                    source=f.get("data_source", "stormglass"),  # Correct DB column name
                     waveHeight=f.get("wave_height"),
                     wavePeriod=f.get("wave_period"),
                     waveDirection=f.get("wave_direction"),
                     windSpeed=f.get("wind_speed"),
                     windDirection=f.get("wind_direction"),
-                    waterTemperature=f.get("water_temperature")
+                    waterTemperature=f.get("temperature")  # Correct DB column name
                 )
                 points.append(point)
             
@@ -199,9 +199,9 @@ async def forecast_point(
                 "wave_direction": point.waveDirection,
                 "wind_speed": point.windSpeed,
                 "wind_direction": point.windDirection,
-                "water_temperature": point.waterTemperature,
+                "temperature": point.waterTemperature,  # Maps to DB column 'temperature'
                 "is_saved": False,  # Cache data, not user-saved
-                "source": point.source
+                "data_source": point.source  # Maps to DB column 'data_source'
             }
             await supabase.insert_forecast(forecast_data)
         
