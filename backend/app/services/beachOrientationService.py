@@ -180,73 +180,20 @@ class BeachOrientation:
         else:
             return True  # Ambíguo, assumir água
 
-    def _fetch_beach_name_from_overpass(self, lat: float, lon: float, radius_m: int = 500) -> Optional[str]:
-        """
-        Query Overpass API to find beach/place names near the given coordinates.
-        Searches for tourism=beach, natural=beach, and named places within radius.
-        Returns the closest beach/place name or None if not found.
-        """
-        south, west, north, east = self._calculate_bbox(lat, lon, radius_m)
-        
-        # Query para buscar praias e locais nomeados
-        q = f"""[out:json][timeout:20];
-        (
-          way[tourism=beach]({south},{west},{north},{east});
-          node[tourism=beach]({south},{west},{north},{east});
-          way[natural=beach]({south},{west},{north},{east});
-          node[natural=beach]({south},{west},{north},{east});
-          node[natural=beach_resort]({south},{west},{north},{east});
-          way[name~".*Praia.*|.*Beach.*|.*Playa.*", i]({south},{west},{north},{east});
-          node[name~".*Praia.*|.*Beach.*|.*Playa.*", i]({south},{west},{north},{east});
-        );
-        out center;"""
-        
-        try:
-            r = httpx.post(self.overpass_url, data={"data": q}, timeout=float(self.coastline_timeout))
-            r.raise_for_status()
-            data = r.json()
-            elements = data.get("elements", [])
-            
-            if not elements:
-                return None
-            
-            # Encontrar o elemento mais próximo com um nome
-            closest_name = None
-            closest_distance = float("inf")
-            current_point = Point(lon, lat)
-            
-            for element in elements:
-                tags = element.get("tags", {})
-                name = tags.get("name") or tags.get("alt_name")
-                
-                if not name:
-                    continue
-                
-                # Obter coordenadas do elemento
-                center = element.get("center")
-                if center:
-                    elem_point = Point(center["lon"], center["lat"])
-                elif element.get("type") == "node":
-                    elem_point = Point(element["lon"], element["lat"])
-                else:
-                    continue
-                
-                distance = current_point.distance(elem_point)
-                if distance < closest_distance:
-                    closest_distance = distance
-                    closest_name = name
-            
-            return closest_name
-            
-        except Exception:
-            return None
-
     # --- public API ---
-    def resolve(self, lat: float, lon: float) -> Dict:
+    def resolve_orientation_from_coords(self, lat: float, lon: float) -> Dict:
         """
-        Try expanding bboxes and compute facing azimuth and confidence.
-        Also retrieves the beach name if available.
-        Returns the same dict shape as the previous top-level function so it's drop-in compatible.
+        Calculate beach facing azimuth and confidence from coordinates.
+        
+        This is a PURE orientation calculation service.
+        Geographic name resolution should be done separately via OSMBeachResolver.
+        
+        Returns:
+            Dict with:
+            {
+                "facing_azimuth": float,  # Beach facing direction in degrees
+                "confidence": str         # "high", "medium", or "low"
+            }
         """
         lines = []
         used_radius = None
@@ -258,30 +205,16 @@ class BeachOrientation:
                 used_radius = r
                 break
         if not lines:
-            location_info = self.get_country_and_region(lat, lon)
             return {
-                "lat": lat,
-                "lon": lon,
                 "facing_azimuth": None,
-                "confidence": "low",
-                "beach_name": None,
-                "country": location_info.get("country"),
-                "region": location_info.get("region"),
-                "note": "no coastline found"
+                "confidence": "low"
             }
 
         seg = self._closest_segment_point_and_tangent(lines, lat, lon)
         if not seg:
-            location_info = self.get_country_and_region(lat, lon)
             return {
-                "lat": lat,
-                "lon": lon,
                 "facing_azimuth": None,
-                "confidence": "low",
-                "beach_name": None,
-                "country": location_info.get("country"),
-                "region": location_info.get("region"),
-                "note": "could not compute tangent"
+                "confidence": "low"
             }
 
         proj_point, tangent_point = seg
@@ -292,19 +225,22 @@ class BeachOrientation:
         n1 = (tangent_bearing + 90) % 360
         n2 = (tangent_bearing - 90) % 360
 
-        p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, self.projection_distance)
-        p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, self.projection_distance)
+        # Use local variable to avoid modifying instance state
+        current_projection_distance = self.projection_distance
+        
+        p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, current_projection_distance)
+        p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, current_projection_distance)
 
         w1 = self._is_point_water(p1_lat, p1_lon)
         w2 = self._is_point_water(p2_lat, p2_lon)
 
-        trys=0
+        trys = 0
 
         # Expand projection distance if both sides are the same (both water or both land)
         while w1 == w2 and trys < 3:
-            self.projection_distance += self.projection_distance
-            p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, self.projection_distance)
-            p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, self.projection_distance)
+            current_projection_distance += current_projection_distance  # Double the LOCAL variable
+            p1_lat, p1_lon = self._project_point(proj_lat, proj_lon, n1, current_projection_distance)
+            p2_lat, p2_lon = self._project_point(proj_lat, proj_lon, n2, current_projection_distance)
             w1 = self._is_point_water(p1_lat, p1_lon)
             w2 = self._is_point_water(p2_lat, p2_lon)
             trys += 1
@@ -325,130 +261,7 @@ class BeachOrientation:
         else:
             confidence = "medium"
 
-        # Buscar o nome da praia
-        beach_name = self.get_beach_name(lat, lon)
-
-        # Buscar país e região
-        location_info = self.get_country_and_region(lat, lon)
-        country = location_info.get("country")
-        region = location_info.get("region")
-
         return {
-            "lat": lat,
-            "lon": lon,
             "facing_azimuth": round(float(facing), 2) if facing is not None else None,
-            "confidence": confidence,
-            "beach_name": beach_name,
-            "country": country,
-            "region": region,
-            "debug": {
-                "used_radius_m": used_radius,
-                "tangent_bearing": round(float(tangent_bearing), 2) if tangent_bearing is not None else None,
-                "water_sides": [w1, w2],
-                "samples": [[p1_lat, p1_lon], [p2_lat, p2_lon]],
-            },
+            "confidence": confidence
         }
-
-    def get_beach_name(self, lat: float, lon: float, search_radius: int = 500) -> Optional[str]:
-        """
-        Get the name of the beach closest to the given coordinates.
-        
-        Args:
-            lat: Latitude of the point
-            lon: Longitude of the point
-            search_radius: Search radius in meters (default: 500m)
-        
-        Returns:
-            The name of the beach if found, None otherwise
-        """
-        return self._fetch_beach_name_from_overpass(lat, lon, search_radius)
-
-    def _fetch_country_and_region_from_nominatim(self, lat: float, lon: float) -> Tuple[Optional[str], Optional[str]]:
-        """
-        Query Nominatim API (reverse geocoding) to find country and region.
-        
-        Args:
-            lat: Latitude of the point
-            lon: Longitude of the point
-        
-        Returns:
-            Tuple of (country, region) or (None, None) if not found
-        """
-        nominatim_url = "https://nominatim.openstreetmap.org/reverse"
-        
-        params = {
-            "format": "json",
-            "lat": lat,
-            "lon": lon,
-            "zoom": 10,
-        }
-        
-        try:
-            r = httpx.get(nominatim_url, params=params, timeout=10.0)
-            r.raise_for_status()
-            data = r.json()
-            
-            address = data.get("address", {})
-            country = address.get("country")
-            
-            # Try to get region/state information
-            # Different countries have different keys
-            region = (
-                address.get("state") or  # USA, Australia, etc.
-                address.get("province") or  # Some regions
-                address.get("county") or  # UK
-                address.get("region")  # Generic fallback
-            )
-            
-            return country, region
-            
-        except Exception:
-            return None, None
-
-    def get_country_and_region(self, lat: float, lon: float) -> Dict[str, Optional[str]]:
-        """
-        Get the country and region/state for the given coordinates.
-        
-        Args:
-            lat: Latitude of the point
-            lon: Longitude of the point
-        
-        Returns:
-            Dictionary with 'country' and 'region' keys
-        """
-        country, region = self._fetch_country_and_region_from_nominatim(lat, lon)
-        return {
-            "country": country,
-            "region": region
-        }
-
-
-def get_beach_name(lat: float, lon: float, search_radius: int = 500) -> Optional[str]:
-    """
-    Backwards-compatible module-level function to get beach name.
-    
-    Args:
-        lat: Latitude of the point
-        lon: Longitude of the point
-        search_radius: Search radius in meters (default: 500m)
-    
-    Returns:
-        The name of the beach if found, None otherwise
-    """
-    svc = BeachOrientation()
-    return svc.get_beach_name(lat, lon, search_radius)
-
-
-def get_country_and_region(lat: float, lon: float) -> Dict[str, Optional[str]]:
-    """
-    Backwards-compatible module-level function to get country and region.
-    
-    Args:
-        lat: Latitude of the point
-        lon: Longitude of the point
-    
-    Returns:
-        Dictionary with 'country' and 'region' keys
-    """
-    svc = BeachOrientation()
-    return svc.get_country_and_region(lat, lon)

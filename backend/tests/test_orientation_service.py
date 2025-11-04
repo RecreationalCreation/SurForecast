@@ -96,25 +96,6 @@ class TestBeachOrientationSuite:
         """
         seg = service._closest_segment_point_and_tangent([], 0.0, 0.0)
         assert seg is None
-
-    def test_get_beach_name_returns_optional_string(self, service):
-        """
-        Test that get_beach_name returns either a string or None.
-        """
-        result = service.get_beach_name(39.000722, -9.425792)
-        assert result is None or isinstance(result, str)
-
-    def test_get_country_and_region_returns_dict(self, service):
-        """
-        Test that get_country_and_region returns a dictionary with correct keys.
-        """
-        result = service.get_country_and_region(39.000722, -9.425792)
-        assert isinstance(result, dict)
-        assert "country" in result
-        assert "region" in result
-        assert result["country"] is None or isinstance(result["country"], str)
-        assert result["region"] is None or isinstance(result["region"], str)
-
     # Adicionado: teste parametrizado cobrindo os 20 pontos descritos.
     # Cada item: (lat, lon, short_label, expected_type) where expected_type is 'no_coast' or 'coast'
 

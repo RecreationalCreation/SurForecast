@@ -35,18 +35,34 @@ class ForecastPoint(BaseModel):
 
 
 class ForecastRequest(BaseModel):
-    lat: float = Field(..., description="Latitude in decimal degrees")
-    lon: float = Field(..., description="Longitude in decimal degrees")
-    # optional ISO 8601 date/time; if not provided, use now..now+48h
+    """
+    Request model for forecast retrieval with intelligent caching.
+    
+    Accepts a list of beach name variations to resolve the beach,
+    then returns cached forecasts if available (same day), or
+    fetches fresh data from Stormglass.
+    """
+    beach_names: List[str] = Field(
+        ...,
+        description="List of beach name variations to try",
+        min_items=1,
+        example=["Praia da Luz", "Luz Beach", "Luz"]
+    )
+    # optional ISO 8601 date/time; if not provided, use now..now+7days
     start: Optional[datetime] = Field(None, description="Start (UTC) ISO datetime")
     end: Optional[datetime] = Field(None, description="End (UTC) ISO datetime")
-    # optionally pass beach orientation to avoid recalculating
-    beach_facing_azimuth: Optional[float] = Field(None, description="Precomputed beach facing azimuth in degrees")
 
 
 class ForecastResponse(BaseModel):
-    lat: float
-    lon: float
-    points: List[ForecastPoint]
-    metadata: Optional[Dict[str, Any]] = None
-    debug: Optional[Dict[str, Any]] = None
+    """
+    Response model for forecast data.
+    
+    Includes beach information, forecast points, and metadata
+    about the data source (cached vs fresh).
+    """
+    beach_name: Optional[str] = Field(None, description="Beach name (optional in service layer)")
+    lat: float = Field(..., description="Latitude")
+    lon: float = Field(..., description="Longitude")
+    points: List[ForecastPoint] = Field(..., description="Forecast data points")
+    metadata: Optional[Dict[str, Any]] = Field(None, description="Additional metadata")
+    debug: Optional[Dict[str, Any]] = Field(None, description="Debug information")

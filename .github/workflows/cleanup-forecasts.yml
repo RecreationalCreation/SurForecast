@@ -1,0 +1,77 @@
+# ============================================================================
+# Cleanup Old Forecasts - Daily Job
+# ============================================================================
+# This workflow runs daily at 00:00 UTC to clean up expired forecast cache.
+# 
+# What it does:
+# - Calls the cleanup_expired_forecasts() function in Supabase
+# - Deletes forecasts where is_saved=FALSE and created_at < today
+# - Runs automatically via GitHub Actions (FREE)
+#
+# Cost: FREE (uses ~1 minute/month of the 2,000 free minutes)
+# ============================================================================
+
+name: Cleanup Expired Forecasts
+
+on:
+  schedule:
+    # Runs daily at 00:00 UTC (midnight)
+    # Cron format: minute hour day month weekday
+    - cron: '0 0 * * *'
+  
+  workflow_dispatch:
+    # Allows manual trigger from GitHub Actions UI
+    # Useful for testing or running on-demand
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5  # Safety limit
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        
+      - name: Call Supabase cleanup function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          echo "🧹 Starting cleanup of expired forecasts..."
+          
+          # Call the cleanup_expired_forecasts() function
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "$SUPABASE_URL/rest/v1/rpc/cleanup_expired_forecasts" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=representation")
+          
+          # Extract HTTP status code and body
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          echo "📊 Response: $BODY"
+          echo "📈 HTTP Status: $HTTP_CODE"
+          
+          # Check if request was successful
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+            echo "✅ Cleanup completed successfully!"
+            
+            # Parse deleted count (if available)
+            DELETED=$(echo "$BODY" | grep -oP '(?<="deleted_count":)\d+' || echo "0")
+            echo "🗑️  Deleted $DELETED expired forecasts"
+          else
+            echo "❌ Cleanup failed with status $HTTP_CODE"
+            echo "Response: $BODY"
+            exit 1
+          fi
+      
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "⚠️  Cleanup job failed! Check the logs above for details."
+          echo "This usually means:"
+          echo "  - Supabase credentials are incorrect"
+          echo "  - The cleanup_expired_forecasts() function doesn't exist"
+          echo "  - Network/connectivity issues"

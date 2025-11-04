@@ -185,13 +185,24 @@ class SupabaseClient:
     
     async def get_beach_by_name(self, name: str) -> Optional[Dict[str, Any]]:
         """
-        Busca uma praia pelo nome (exact match).
+        Busca uma praia pelo nome com estratégia flexível:
+        1. Tenta exact match primeiro
+        2. Se não encontrar, tenta busca parcial (ILIKE)
+        
+        Usado para verificar se a praia já existe no database antes de consultar OSM.
         
         Args:
-            name: Nome da praia
+            name: Nome da praia (pode ser nome completo ou parcial)
         
         Returns:
-            Dados da praia encontrada ou None
+            Dict com dados da praia: {id, name, lat, lon, country, region, 
+                                      facing_azimuth, confidence, osm_id, created_at}
+            None se não encontrado
+        
+        Examples:
+            - "Praia de Carcavelos" → encontra "Praia de Carcavelos" (exact)
+            - "Carcavelos" → encontra "Praia de Carcavelos" (partial)
+            - "carcavelos" → encontra "Praia de Carcavelos" (case-insensitive)
         """
         if self.use_mock:
             if self.mock_provider and hasattr(self.mock_provider, 'get_beach_by_name'):
@@ -199,13 +210,36 @@ class SupabaseClient:
             return None
         
         try:
+            # 1️⃣ EXACT MATCH (mais rápido, usa índice)
             response = (
                 self.client.table("beaches")
-                .select()
+                .select("*")
                 .eq("name", name)
+                .limit(1)
                 .execute()
             )
-            return response.data[0] if response.data else None
+            
+            if response.data and len(response.data) > 0:
+                logger.debug(f"[DB] Beach found (exact match): {name}")
+                return response.data[0]
+            
+            # 2️⃣ PARTIAL MATCH (case-insensitive, busca dentro do nome)
+            # ILIKE = case-insensitive LIKE no PostgreSQL
+            response = (
+                self.client.table("beaches")
+                .select("*")
+                .ilike("name", f"%{name}%")
+                .limit(1)
+                .execute()
+            )
+            
+            if response.data and len(response.data) > 0:
+                logger.debug(f"[DB] Beach found (partial match): {name} → {response.data[0]['name']}")
+                return response.data[0]
+            
+            logger.debug(f"[DB] Beach not found: {name}")
+            return None
+            
         except Exception as e:
             logger.error(f"Erro ao buscar praia por nome: {e}")
             return None
@@ -263,6 +297,83 @@ class SupabaseClient:
         except Exception as e:
             logger.error(f"Erro ao inserir previsão: {e}")
             raise SupabaseClientError(f"Falha ao inserir previsão: {e}")
+    
+    async def delete_forecasts_by_beach(self, beach_id: int) -> int:
+        """
+        Deleta todas as previsões não salvas (is_saved=FALSE) de uma praia.
+        Usado antes de fazer refresh das previsões.
+        
+        Args:
+            beach_id: ID da praia
+        
+        Returns:
+            Número de previsões deletadas
+        """
+        if self.use_mock:
+            return 0
+        
+        try:
+            response = (
+                self.client.table("forecasts")
+                .delete()
+                .eq("beach_id", beach_id)
+                .eq("is_saved", False)
+                .execute()
+            )
+            
+            deleted_count = len(response.data) if response.data else 0
+            logger.info(f"[DB] Deleted {deleted_count} unsaved forecasts for beach_id={beach_id}")
+            return deleted_count
+            
+        except Exception as e:
+            logger.error(f"Erro ao deletar previsões da praia {beach_id}: {e}")
+            raise SupabaseClientError(f"Falha ao deletar previsões: {e}")
+    
+    async def get_forecasts_by_beach_today(self, beach_id: int) -> List[Dict[str, Any]]:
+        """
+        Busca previsões de uma praia criadas hoje (DATE(created_at) = TODAY).
+        Usado para verificar se existe cache válido.
+        
+        Args:
+            beach_id: ID da praia
+        
+        Returns:
+            Lista de previsões criadas hoje, ordenadas por forecast_time
+            Lista vazia se não houver cache
+        """
+        if self.use_mock:
+            if self.mock_provider and hasattr(self.mock_provider, 'get_forecasts_by_beach_today'):
+                return self.mock_provider.get_forecasts_by_beach_today(beach_id)
+            return []
+        
+        try:
+            # Get today's date in UTC
+            today = datetime.now(timezone.utc).date()
+            today_start = datetime.combine(today, datetime.min.time()).replace(tzinfo=timezone.utc)
+            today_end = datetime.combine(today, datetime.max.time()).replace(tzinfo=timezone.utc)
+            
+            response = (
+                self.client.table("forecasts")
+                .select("*")
+                .eq("beach_id", beach_id)
+                .gte("created_at", today_start.isoformat())
+                .lte("created_at", today_end.isoformat())
+                .order("forecast_time", desc=False)
+                .execute()
+            )
+            
+            forecasts = response.data if response.data else []
+            
+            if forecasts:
+                logger.info(f"[DB] Cache hit: Found {len(forecasts)} forecasts for beach_id={beach_id} from today")
+            else:
+                logger.info(f"[DB] Cache miss: No forecasts for beach_id={beach_id} from today")
+            
+            return forecasts
+            
+        except Exception as e:
+            logger.error(f"Erro ao buscar previsões de hoje para praia {beach_id}: {e}")
+            raise SupabaseClientError(f"Falha ao buscar previsões de hoje: {e}")
     
     # ========================================================================
     # USERS OPERATIONS
