@@ -1122,3 +1122,179 @@ def mock_supabase_provider():
 
 # Make test data accessible to test modules
 SAMPLE_STORMGLASS_RAW = _sample_stormglass_raw()
+
+# ============================================================================
+# AUTHENTICATION FIXTURES
+# ============================================================================
+
+import jwt
+import time
+
+
+def create_jwt_token(
+    user_id: str = "550e8400-e29b-41d4-a716-446655440000",
+    email: str = "test@example.com",
+    secret: str = "test-secret-key",
+    expired: bool = False,
+) -> str:
+    """
+    Helper to create JWT tokens for testing.
+    
+    Args:
+        user_id: User UUID
+        email: User email
+        secret: JWT secret key
+        expired: If True, token is already expired
+    
+    Returns:
+        Encoded JWT token
+    """
+    now = time.time()
+    
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "iat": int(now),
+        "exp": int(now) + (3600 if not expired else -3600),
+    }
+    
+    token = jwt.encode(payload, secret, algorithm="HS256")
+    return token
+
+
+@pytest.fixture
+def valid_jwt_token():
+    """Valid JWT token for testing authentication"""
+    return create_jwt_token()
+
+
+@pytest.fixture
+def expired_jwt_token():
+    """Expired JWT token"""
+    return create_jwt_token(expired=True)
+
+
+@pytest.fixture
+def auth_headers(valid_jwt_token):
+    """Authorization headers with valid token"""
+    return {"Authorization": f"Bearer {valid_jwt_token}"}
+
+
+@pytest.fixture
+def invalid_auth_headers():
+    """Authorization headers with invalid token"""
+    return {"Authorization": "Bearer invalid.token.here"}
+
+
+# ============================================================================
+# SAVED FORECASTS FIXTURES
+# ============================================================================
+
+def make_saved_forecast(
+    forecast_id: str = "12345",
+    user_id: str = "550e8400-e29b-41d4-a716-446655440000",
+    beach_id: str = "carcavelos",
+    beach_name: str = "Carcavelos",
+    **overrides
+) -> dict:
+    """
+    Factory para criar dados fake de previsão salva.
+    
+    Args:
+        forecast_id: ID da previsão salva
+        user_id: ID do usuário
+        beach_id: ID da praia
+        beach_name: Nome da praia
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de previsão salva
+    """
+    base = {
+        "id": forecast_id,
+        "user_id": user_id,
+        "beach_id": beach_id,
+        "beach_name": beach_name,
+        "wave_height": 1.5,
+        "wind_speed": 15,
+        "temperature": 18,
+        "forecast_date": "2025-11-05T10:00:00Z",
+        "created_at": "2025-11-05T10:05:00Z",
+    }
+    base.update(overrides)
+    return base
+
+
+@pytest.fixture
+def saved_forecast_data():
+    """Sample saved forecast request data"""
+    return {
+        "beach_id": "carcavelos",
+        "beach_name": "Carcavelos",
+        "wave_height": 1.5,
+        "wind_speed": 15,
+        "temperature": 18,
+        "forecast_date": "2025-11-05T10:00:00Z",
+    }
+
+
+@pytest.fixture
+def saved_forecast_response():
+    """Sample saved forecast response"""
+    return make_saved_forecast()
+
+
+# ============================================================================
+# USER PROFILE FIXTURES
+# ============================================================================
+
+def make_user_profile(
+    user_id: str = "550e8400-e29b-41d4-a716-446655440000",
+    email: str = "test@example.com",
+    **overrides
+) -> dict:
+    """
+    Factory para criar dados fake de perfil de usuário.
+    
+    Args:
+        user_id: ID do usuário
+        email: Email do usuário
+        **overrides: Qualquer campo pode ser sobrescrito
+    
+    Returns:
+        Dicionário com dados de perfil
+    """
+    base = {
+        "id": user_id,
+        "email": email,
+        "username": "testuser",
+        "created_at": "2025-11-05T10:00:00Z",
+        "preferences": {
+            "skill_level": "intermediate",
+            "wind_preference": "non-windy",
+            "wave_height_min": 1.0,
+            "wave_height_max": 2.5,
+            "preferred_region": "Lisbon, Portugal",
+        }
+    }
+    base.update(overrides)
+    return base
+
+
+@pytest.fixture
+def user_profile_response():
+    """Sample user profile response"""
+    return make_user_profile()
+
+
+@pytest.fixture
+def user_usage_response():
+    """Sample user usage statistics response"""
+    return {
+        "chat_messages": 0,
+        "saved_beaches": 0,
+        "requests_used": 0,
+        "requests_limit": 500,
+    }
+
+

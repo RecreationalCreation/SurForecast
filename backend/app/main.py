@@ -9,6 +9,9 @@ from pydantic import BaseModel, Field
 
 from app.api import forecastApi as forecast_router
 from app.api import beachApi as beach_router
+from app.api import savedForecastApi as saved_forecast_router
+from app.api import userApi as user_router
+from app.services.rate_limiter import RateLimitMiddleware
 
 # Configure logging
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -55,6 +58,8 @@ app = FastAPI(
 
 app.include_router(forecast_router.router)
 app.include_router(beach_router.router)
+app.include_router(saved_forecast_router.router)
+app.include_router(user_router.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -63,6 +68,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(RateLimitMiddleware)
 
 # Chat mock models / endpoint (existing)
 class ChatAskRequest(BaseModel):

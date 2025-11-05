@@ -376,6 +376,98 @@ class SupabaseClient:
             raise SupabaseClientError(f"Falha ao buscar previsões de hoje: {e}")
     
     # ========================================================================
+    # SAVED FORECASTS OPERATIONS
+    # ========================================================================
+    
+    async def get_saved_forecasts(self, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Busca todas as previsões salvas de um usuário.
+        
+        Args:
+            user_id: UUID do usuário
+        
+        Returns:
+            Lista de previsões salvas
+        """
+        if self.use_mock:
+            if self.mock_provider and hasattr(self.mock_provider, 'get_saved_forecasts'):
+                return self.mock_provider.get_saved_forecasts(user_id)
+            return []
+        
+        try:
+            response = (
+                self.client.table("saved_forecasts")
+                .select("*")
+                .eq("user_id", user_id)
+                .order("created_at", desc=True)
+                .execute()
+            )
+            return response.data if response.data else []
+        except Exception as e:
+            logger.error(f"Erro ao buscar previsões salvas do usuário {user_id}: {e}")
+            raise SupabaseClientError(f"Falha ao buscar previsões salvas: {e}")
+    
+    async def insert_saved_forecast(
+        self, user_id: str, data: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Insere nova previsão salva.
+        
+        Args:
+            user_id: UUID do usuário
+            data: Dados da previsão (beach_id, beach_name, wave_height, etc)
+        
+        Returns:
+            Dados da previsão salva com ID
+        """
+        if self.use_mock:
+            import uuid
+            return {**data, "id": str(uuid.uuid4()), "user_id": user_id, "created_at": datetime.now(timezone.utc).isoformat()}
+        
+        try:
+            data["user_id"] = user_id
+            data["created_at"] = datetime.now(timezone.utc).isoformat()
+            
+            response = (
+                self.client.table("saved_forecasts")
+                .insert(data)
+                .execute()
+            )
+            return response.data[0] if response.data else None
+        except Exception as e:
+            logger.error(f"Erro ao inserir previsão salva: {e}")
+            raise SupabaseClientError(f"Falha ao inserir previsão salva: {e}")
+    
+    async def delete_saved_forecast(self, forecast_id: str, user_id: str) -> bool:
+        """
+        Deleta uma previsão salva (com validação de propriedade).
+        
+        Args:
+            forecast_id: ID da previsão salva
+            user_id: UUID do usuário (para validar que é o dono)
+        
+        Returns:
+            True se deletado, False caso contrário
+        """
+        if self.use_mock:
+            return True
+        
+        try:
+            response = (
+                self.client.table("saved_forecasts")
+                .delete()
+                .eq("id", forecast_id)
+                .eq("user_id", user_id)
+                .execute()
+            )
+            
+            # Se deletou algo, retorna True
+            return len(response.data) > 0 if response.data else False
+        except Exception as e:
+            logger.error(f"Erro ao deletar previsão salva {forecast_id}: {e}")
+            raise SupabaseClientError(f"Falha ao deletar previsão salva: {e}")
+    
+    # ========================================================================
     # USERS OPERATIONS
     # ========================================================================
     

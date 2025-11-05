@@ -459,36 +459,36 @@ Body: { text, lat?, lon?, date? }
 Response: { answer, used_location?, used_date?, ... }
 ```
 
-### Saved Forecasts (MISSING ❌ - Need to Create)
+### Saved Forecasts (✅ IMPLEMENTED - Nov 5)
 ```
 GET /api/saved-forecasts
   - Returns: SavedForecast[] (with snapshots)
-  - Auth required
+  - Auth required ✅
 
 POST /api/saved-forecasts
-  - Body: { beach_id, beach_name, wave_height, wind_speed, temperature, forecast_date, timestamp }
+  - Body: { beach_id, beach_name, wave_height, wind_speed, temperature, forecast_date }
   - Returns: SavedForecast (with ID)
-  - Auth required
+  - Auth required ✅
 
 DELETE /api/saved-forecasts/<id>
-  - Returns: { success: true }
-  - Auth required
+  - Returns: 204 No Content
+  - Auth required ✅
 ```
 
-### User Profile (MISSING ❌ - Need to Create)
+### User Profile (✅ IMPLEMENTED - Nov 5)
 ```
 GET /api/user/profile
   - Returns: UserProfile with preferences
-  - Auth required
+  - Auth required ✅
 
 PUT /api/user/profile
   - Body: { skill_level?, wind_preference?, wave_height_min?, wave_height_max?, preferred_region? }
   - Returns: Updated UserProfile
-  - Auth required
+  - Auth required ✅
 
 GET /api/user/usage
   - Returns: { chat_messages, saved_beaches, requests_used, requests_limit }
-  - Auth required
+  - Auth required ✅
 ```
 
 ---
@@ -711,5 +711,55 @@ POST /api/saved-forecasts
 **Deploy Target:** Vercel (free tier)
 
 **Last Updated:** November 5, 2025
+
+---
+
+## 📊 Implementation Progress
+
+### Backend (Nov 5, 2025)
+- ✅ Saved Forecasts endpoints (GET/POST/DELETE)
+- ✅ User Profile endpoints (GET/PUT)
+- ✅ User Usage tracking endpoints (GET)
+- ✅ Authentication layer (JWT validation)
+- ✅ Database schema support (new methods in Supabase client)
+- ✅ Comprehensive schemas & type validation
+
+**Endpoints Implemented:**
+```
+✅ GET  /api/saved-forecasts         (List user's saved forecasts)
+✅ POST /api/saved-forecasts         (Save new forecast snapshot)
+✅ DELETE /api/saved-forecasts/<id>  (Delete forecast with ownership check)
+✅ GET  /api/user/profile            (Get profile + preferences)
+✅ PUT  /api/user/profile            (Update preferences)
+✅ GET  /api/user/usage              (Get usage statistics)
+```
+
+**Phase 2 Backend Tasks:**
+- ⏳ Rate limiting middleware (Free: 500/mo, Pro: 5000/mo)
+- ⏳ Comprehensive pytest test suite
+- ⏳ Usage tracking implementation
+- ⏳ Database schema creation (SQL migrations)
+
+### Frontend (Pending)
+- ⏳ Vite + React scaffold
+- ⏳ Landing page
+- ⏳ Auth page (Login/Register)
+- ⏳ Dashboard (Chat + Saved Forecasts tabs)
+- ⏳ Profile page
+- ⏳ Integration with backend endpoints
+
+---
+
+**Status:** ✅ **SINGLE SOURCE OF TRUTH - READY TO BUILD**
+
+**Master Document:** `FRONTEND_PLAN.md`
+
+**Next Phase:** Vite scaffold + Frontend implementation
+
+**Timeline:** 7 days to MVP (Backend ✅ + Frontend + Deploy)
+
+**Deploy Target:** Vercel (free tier)
+
+**Last Updated:** November 5, 2025 (Backend Phase 1 Complete)
 
 ---
