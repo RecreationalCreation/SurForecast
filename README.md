@@ -1,8 +1,8 @@
-# 🏄‍♂️ SurForecast
+# SurForecast
 
 Aplicativo web para previsões de surf com backend em FastAPI e frontend em React/TypeScript.
 
-## 🚀 Início Rápido
+## Início Rápido
 
 ```bash
 # Iniciar projeto
@@ -13,17 +13,17 @@ docker-compose up -d
 # Backend: http://localhost:8000/docs
 ```
 
-## 📚 Documentação
+## Documentação
 
-👉 **[Veja a documentação completa em `docs/README.md`](./docs/README.md)**
+**[Veja a documentação completa em `docs/README.md`](./docs/README.md)**
 
-## 🛠️ Stack
+## Stack
 
 **Backend**: FastAPI + SQLAlchemy + PostgreSQL  
 **Frontend**: React + TypeScript + Vite  
 **Infra**: Docker + Docker Compose
 
-## 🤝 Contribuindo
+## Contribuindo
 
 Veja [Política de Contribuição de IA](./.github/copilot-instructions.md).
 
